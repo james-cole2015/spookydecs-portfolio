@@ -18,7 +18,8 @@
     "subs/inspector",
     "subs/deployments",
     "subs/maintenance",
-    "subs/landing"
+    "subs/landing",
+    "subs/auth"
   ],
   "scripts": {
     "dev": "vite",
@@ -36,6 +37,7 @@
     "dev:admin": "npm run dev -w spookydecs-admin",
     "dev:tracker": "npm run dev -w spookydecs-tracker",
     "dev:landing": "npm run dev -w spookydecs-landing",
+    "dev:auth": "npm run dev -w spookydecs-auth",
     "build": "vite build",
     "build:items": "npm run build -w @spookydecs/ui && npm run build -w spookydecs-items",
     "build:finance": "npm run build -w @spookydecs/ui && npm run build -w spookydecs-finance",
@@ -51,6 +53,7 @@
     "build:deployments": "npm run build -w @spookydecs/ui && npm run build -w spookydecs-deployments",
     "build:maintenance": "npm run build -w @spookydecs/ui && npm run build -w spookydecs-maintenance",
     "build:landing": "npm run build -w @spookydecs/ui && npm run build -w spookydecs-landing",
+    "build:auth": "npm run build -w @spookydecs/ui && npm run build -w spookydecs-auth",
     "preview": "vite preview",
     "test:e2e:deployments": "playwright test --config subs/deployments/tests/e2e/playwright.config.ts",
     "test:e2e:storage": "playwright test --config subs/storage/tests/e2e/playwright.config.ts",

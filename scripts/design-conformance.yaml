@@ -28,11 +28,6 @@ gallery:
   - app-shell
   - filter-bar
 
-# §8: standalone Cognito auth flow, intentionally not migrated to React/HeroUI —
-# outside the design system entirely.
-auth:
-  - all
-
 # §8 (added by #503): seasonal theming defines :root token blocks in
 # src/season/seasons.css (data-season variants). This is the one legitimate
 # per-sub :root — it drives the public landing page's Halloween/Christmas/plain
