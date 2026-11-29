@@ -95,7 +95,7 @@ function PoolRow({ unit, onAdd, onSheet }: { unit: StorageUnit; onAdd: () => voi
   return (
     <div
       ref={setNodeRef}
-      className={`flex items-center gap-2 rounded-lg border border-default-200 p-2 ${isDragging ? 'opacity-40' : ''} ${onSheet > 0 ? 'bg-default-50' : ''}`}
+      className={`flex items-center gap-2 rounded-large border border-divider px-3 py-2 ${isDragging ? 'opacity-40' : ''} ${onSheet > 0 ? 'bg-primary/10' : 'bg-content1'}`}
       data-testid={`pool-${unit.id}`}
     >
       <button type="button" className="cursor-grab text-default-400" aria-label={`Drag ${unit.short_name}`} {...attributes} {...listeners}>
@@ -103,7 +103,7 @@ function PoolRow({ unit, onAdd, onSheet }: { unit: StorageUnit; onAdd: () => voi
       </button>
       <div className="min-w-0 flex-1">
         <Typography type="body-sm" as="div" className="truncate text-foreground">{unit.short_name}</Typography>
-        <Typography type="body-xs" as="div" className="truncate text-default-500">{unit.id}{onSheet > 0 ? ` · ×${onSheet} on sheet` : ''}</Typography>
+        <Typography type="body-xs" as="div" className="truncate font-mono text-default-500">{unit.id}{onSheet > 0 ? ` · ×${onSheet} on sheet` : ''}</Typography>
       </div>
       <SeasonChip value={String(unit.season ?? '')} label={String(unit.season ?? '—')} />
       <Button isIconOnly size="sm" variant="flat" aria-label={`Add ${unit.short_name}`} onPress={onAdd}>
@@ -481,9 +481,9 @@ export default function LabelsPage() {
       <Breadcrumbs crumbs={[{ label: 'Storage', to: '/' }, { label: 'Totes', to: '/storage' }, { label: 'Print labels' }]} />
       <PageHeader
         title="Print Labels"
-        icon={<Printer size={26} />}
+        subtitle="Build a sheet of tote or lid labels."
         actions={
-          <Button color="primary" variant="shadow" startContent={<Printer size={18} />} isDisabled={filledIds.length === 0} onPress={() => window.print()} data-testid="print-labels">
+          <Button color="primary" className="h-[38px]" startContent={<Printer size={18} />} isDisabled={filledIds.length === 0} onPress={() => window.print()} data-testid="print-labels">
             Print {filledIds.length > 0 ? `(${filledIds.length})` : ''}
           </Button>
         }
@@ -499,11 +499,12 @@ export default function LabelsPage() {
         <>
           <DndContext sensors={sensors} collisionDetection={pointerWithin} onDragStart={onDragStart} onDragEnd={onDragEnd}>
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-[20rem_1fr]">
-              <div className="flex flex-col gap-2">
-                <Input size="sm" placeholder="Search units" value={search} onValueChange={setSearch} aria-label="Search units" />
+              <div className="flex flex-col gap-3 self-start rounded-large border border-divider bg-content1 p-4">
+                <Input size="sm" variant="bordered" placeholder="Search units" value={search} onValueChange={setSearch} aria-label="Search units" />
                 {!lid && (
                   <Input
                     size="sm"
+                    variant="bordered"
                     type="number"
                     min={1}
                     max={MAX_COPIES}
@@ -573,7 +574,7 @@ export default function LabelsPage() {
                   </Typography>
                 )}
 
-                <div className="flex flex-wrap gap-6 rounded-xl bg-default-100 p-4" data-testid="label-sheet">
+                <div className="flex flex-wrap gap-6 rounded-large bg-content2 p-4" data-testid="label-sheet">
                   {Array.from({ length: sheetCount }, (_, p) => (
                     <div key={p}>
                       <Typography type="body-xs" className="mb-1 text-default-500">Sheet {p + 1} · top edge is at the top</Typography>
@@ -638,7 +639,7 @@ export default function LabelsPage() {
                     : 'Dashed blue = Avery 5889 card outline. Dotted red = safe area (content stays inside it, clear of the perforation). To reuse a half sheet, put your labels in the cards that are still attached and leave the others blank.'}
                 </Typography>
 
-                <details className="rounded-lg border border-default-200 p-3">
+                <details className="rounded-large border border-divider bg-content1 p-3">
                   <summary className="cursor-pointer text-sm text-foreground">Print alignment (inches)</summary>
                   <div className="mt-3 flex flex-wrap gap-3">
                     {((lid ? ['x', 'y', 'inset'] : ['x', 'y', 'gap', 'inset']) as ('x' | 'y' | 'gap' | 'inset')[]).map((k) => (

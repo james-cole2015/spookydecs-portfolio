@@ -1,10 +1,9 @@
 import { Input } from '@heroui/react';
-import { Check, Sparkles, Lightbulb, Plug, Package, type LucideIcon } from 'lucide-react';
+import { Check } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { SeasonChip, SpookyImage, Typography, photoUrls } from '@spookydecs/ui';
 import type { ItemRecord } from '../api/storageApi';
-
-const CLASS_ICONS: Record<string, LucideIcon> = { Decoration: Sparkles, Light: Lightbulb, Accessory: Plug };
+import { classIcon } from '../lib/classIcon';
 
 /**
  * Multi-select list of items with a search box (#747): selectable rows with a thumbnail
@@ -51,7 +50,7 @@ export function ItemPicker({
             const on = selected.has(item.id);
             const images = item.images as Record<string, string> | undefined;
             const photo = images?.cloudfront_url || images?.thumb_cloudfront_url;
-            const Icon = CLASS_ICONS[String(item.class ?? '')] ?? Package;
+            const Icon = classIcon(item.class);
             const name = (item.short_name as string) ?? item.id;
             return (
               <button
