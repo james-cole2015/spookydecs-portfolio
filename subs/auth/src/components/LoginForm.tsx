@@ -1,10 +1,9 @@
 import { useState, type FormEvent } from 'react';
 import { Button, Input } from '@heroui/react';
 import { AlertCircle, Eye, EyeOff } from 'lucide-react';
-import { useConfig } from '@spookydecs/ui';
+import { useConfig, Wordmark } from '@spookydecs/ui';
 import { login } from '../lib/login';
 import { safeRedirect } from '../lib/redirect';
-import { Wordmark } from './Logo';
 
 export function LoginForm() {
   const { API_ENDPOINT } = useConfig();
