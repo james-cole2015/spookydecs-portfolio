@@ -12,6 +12,8 @@ export interface HeroBannerProps {
   footer?: ReactNode;
   /** Layout: `panel` = tall side panel (login, hidden below lg); `banner` = compact full-width strip. */
   variant?: 'panel' | 'banner';
+  /** Center title, description and stats. */
+  centered?: boolean;
   className?: string;
 }
 
@@ -27,6 +29,7 @@ export function HeroBanner({
   stats,
   footer,
   variant = 'banner',
+  centered = false,
   className = '',
 }: HeroBannerProps) {
   const panel = variant === 'panel';
@@ -41,7 +44,7 @@ export function HeroBanner({
         className="pointer-events-none absolute inset-0 opacity-10 [background-image:linear-gradient(currentColor_1px,transparent_1px),linear-gradient(90deg,currentColor_1px,transparent_1px)] [background-size:36px_36px] [mask-image:radial-gradient(120%_90%_at_100%_100%,#000_0%,transparent_70%)]"
       />
       {brand && <div className="relative">{brand}</div>}
-      <div className="relative">
+      <div className={`relative ${centered ? 'text-center' : ''}`}>
         <h2
           className={`text-balance font-bold leading-tight tracking-tight ${
             panel ? 'mb-3 max-w-[15ch] text-3xl' : 'mb-2 text-2xl'
@@ -50,10 +53,14 @@ export function HeroBanner({
           {title}
         </h2>
         {description && (
-          <p className={`max-w-[48ch] text-primary-200 ${panel || children || stats ? 'mb-6' : ''}`}>{description}</p>
+          <p className={`max-w-[48ch] text-primary-200 ${centered ? 'mx-auto ' : ''}${panel || children || stats ? 'mb-6' : ''}`}>{description}</p>
         )}
         {children}
-        {stats && stats.length > 0 && <StatRow stats={stats} onPanel className={children ? 'mt-6' : ''} />}
+        {stats && stats.length > 0 && <StatRow
+            stats={stats}
+            onPanel
+            className={`${children ? 'mt-6' : ''} ${centered ? 'justify-center text-center' : ''}`}
+          />}
       </div>
       {footer && <div className="relative text-xs text-primary-200">{footer}</div>}
     </section>
