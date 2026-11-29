@@ -24,7 +24,7 @@ export function LocationGroup({
   return (
     <div className="flex flex-col gap-3">
       {group.units.length > 0 && (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {group.units.map((unit) => (
             <StorageCard key={unit.id} unit={unit} canDelete={canDelete} onDelete={onDelete} />
           ))}
@@ -45,7 +45,7 @@ export function LocationGroup({
                   <Typography type="h6" as="div" className="truncate text-foreground">
                     {(item.short_name as string) ?? 'Unnamed Item'}
                   </Typography>
-                  <Typography type="body-xs" as="div" className="truncate text-default-500">
+                  <Typography type="body-xs" as="div" className="truncate font-mono text-default-500">
                     {item.id}
                   </Typography>
                 </div>

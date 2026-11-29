@@ -62,7 +62,7 @@ export function HeroBanner({
             className={`${children ? 'mt-6' : ''} ${centered ? 'justify-center text-center' : ''}`}
           />}
       </div>
-      {footer && <div className="relative text-xs text-primary-200">{footer}</div>}
+      {footer && <div className={`relative text-xs text-primary-200 ${centered ? 'text-center' : ''}`}>{footer}</div>}
     </section>
   );
 }
