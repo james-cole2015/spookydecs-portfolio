@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Button, Card, CardBody, Chip, Image, Dropdown, DropdownTrigger, DropdownMenu, DropdownItem } from '@heroui/react';
+import { Button, Card, CardBody, Chip, Image, Pagination, Dropdown, DropdownTrigger, DropdownMenu, DropdownItem } from '@heroui/react';
 import { PackageCheck, Pencil, Printer, RotateCw, Trash2, Warehouse, MoreVertical, Plus, X, Package } from 'lucide-react';
 import { storageAPI, photosAPI } from '../api/storageApi';
 import { getPlaceholderImage, STORAGE_STATUS_COLORS, type StorageUnit, type SupplyEntry } from '../config/storageConfig';
@@ -25,6 +25,8 @@ import {
   StatusChip,
   useToast,
 } from '@spookydecs/ui';
+
+const CONTENTS_PAGE_SIZE = 6;
 
 interface ContentItem {
   id: string;
@@ -75,6 +77,7 @@ export default function DetailPage() {
   const [error, setError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<null | 'delete' | 'store' | 'markPacked' | { type: 'remove'; itemId: string }>(null);
   const [busy, setBusy] = useState(false);
+  const [contentsPage, setContentsPage] = useState(1);
 
   const canWrite = hasMinRole('builder');
   const canDelete = hasMinRole('admin');
@@ -242,6 +245,12 @@ export default function DetailPage() {
       : `${status} · ${unit.location}`
     : status;
 
+  // Contents are paged client-side (all items are already loaded). Clamp so removing the
+  // last item on the final page lands on the previous page, not an empty one.
+  const contentsPages = Math.max(1, Math.ceil(contents.length / CONTENTS_PAGE_SIZE));
+  const currentPage = Math.min(contentsPage, contentsPages);
+  const pagedContents = contents.slice((currentPage - 1) * CONTENTS_PAGE_SIZE, currentPage * CONTENTS_PAGE_SIZE);
+
   const navItems: SectionNavItem[] = [
     unit.is_supply_tote ? { id: 'supplies', label: 'Supplies' } : { id: 'contents', label: 'Contents' },
     { id: 'photos', label: 'Photos' },
@@ -341,7 +350,7 @@ export default function DetailPage() {
               </Typography>
             ) : (
               <div className="divide-y divide-divider">
-                {contents.map((item) => (
+                {pagedContents.map((item) => (
                   <div key={item.id} data-testid={`content-item-${item.id}`} className="flex items-center gap-3 py-2.5">
                     <Image
                       src={item.images?.photo_url || getPlaceholderImage()}
@@ -371,6 +380,14 @@ export default function DetailPage() {
                     )}
                   </div>
                 ))}
+              </div>
+            )}
+            {contentsPages > 1 && (
+              <div className="flex items-center justify-between gap-2 pt-3">
+                <Typography type="body-xs" as="span" className="text-default-500">
+                  {(currentPage - 1) * CONTENTS_PAGE_SIZE + 1}–{Math.min(currentPage * CONTENTS_PAGE_SIZE, contents.length)} of {contents.length}
+                </Typography>
+                <Pagination size="sm" showControls total={contentsPages} page={currentPage} onChange={setContentsPage} aria-label="Contents pages" data-testid="contents-pagination" />
               </div>
             )}
           </SectionCard>
