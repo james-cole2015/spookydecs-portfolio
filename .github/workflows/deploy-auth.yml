@@ -1,21 +1,24 @@
-# Caller workflow for the auth sub (#319).
+# Caller workflow for the auth sub (#319, React migration #738).
 #
-# Auth is the lone vanilla-JS sub (static login redirect, no build). It also has
-# a non-standard environment topology: the bucket/distribution named "dev"
-# (auth-dev-spookydecs / E36XO8PLVAJ2F0) is the one actually CNAME'd to the real
-# auth.spookydecs.com domain -- there is no separate auth-prod-* pair today.
-# Scoped as single-env (2026-09-06): the live deploy targets that "dev"-named
-# SSM path/bucket on push to main (not development, since that bucket serves
-# real traffic), plus a demo job for the demo-only auth-demo-spookydecs pair.
+# Auth is a React + Vite sub (login page). It has a non-standard environment
+# topology: the bucket/distribution named "dev" (auth-dev-spookydecs /
+# E36XO8PLVAJ2F0) is the one actually CNAME'd to the real auth.spookydecs.com
+# domain -- there is no separate auth-prod-* pair. One auth page, one entry
+# point, used by dev, prod and demo visitors alike (#738 decision); the old
+# demo-auth host is a leftover and is no longer deployed.
 #
-#   push to main  -> deploy live  (auto; targets the auth-dev-spookydecs pair)
-#   push to demo  -> deploy demo  (auto)
+#   push to main      -> deploy live  (auto; targets the auth-dev-spookydecs pair)
 #   workflow_dispatch -> manual hatch, targets the live env
+#
+# Build runs from the repo root (build_workdir '.') so @spookydecs/ui workspace
+# hoisting resolves; the ui lib is built first since dist/ is gitignored.
+# paths deliberately omits packages/ui/**: a shared-UI change must not silently
+# redeploy the login page for the whole system -- use workflow_dispatch.
 name: Deploy Auth Sub
 
 on:
   push:
-    branches: [main, demo]
+    branches: [main]
     paths: ['subs/auth/**']
   workflow_dispatch: {}
 
@@ -26,17 +29,11 @@ permissions:
 
 jobs:
   deploy-live:
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
     uses: ./.github/workflows/_deploy-sub.yml
     with:
       sub: auth
       deploy_env: dev
-    secrets: inherit
-
-  deploy-demo:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/demo'
-    uses: ./.github/workflows/_deploy-sub.yml
-    with:
-      sub: auth
-      deploy_env: demo
+      build_command: 'npm ci && npm run build -w @spookydecs/ui && npm run build:auth'
+      build_workdir: '.'
+      artifact_dir: dist
     secrets: inherit
