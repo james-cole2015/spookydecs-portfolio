@@ -1,16 +1,18 @@
 // Item detail page — 1:1 port of item-detail.js (#332)
-// Sections: Header → Quick Nav → Overview → Storage → Deployment →
+// Redesign (#743): summary card + status-aware WhereLine, sticky SectionNav,
+// shared SectionCards. Sections: Overview → (Retirement) → Storage → Deployment →
 //           Finance → Maintenance → Photos → Related Links
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
-  Button, Card, CardBody, CardHeader, Chip,
+  Button, Card, CardBody, Chip,
   Modal, ModalContent, ModalHeader, ModalBody, ModalFooter,
   Dropdown, DropdownTrigger, DropdownMenu, DropdownItem,
 } from '@heroui/react';
 import {
   Breadcrumbs, PhotoGallery, useToast, useAuth, Typography,
-  SpookyImage, photoUrls,
+  SpookyImage, photoUrls, SectionCard, SectionNav, WhereLine, StatusChip, SeasonChip,
+  type SectionRow, type SectionNavItem,
 } from '@spookydecs/ui';
 import { fetchItemById, cascadePreview, cascadeDelete } from '../api/itemsApi';
 import { getMaintenanceRecords, getMaintenancePageUrl } from '../api/maintenanceApi';
@@ -19,10 +21,10 @@ import {
   type GenerationHistoryEntry,
 } from '../api/types';
 import {
-  getClassIcon, getSeasonIcon, getStatusColor, itemPath, labelFor, RETIRE_REASONS, DISPOSAL_METHODS,
+  CLASS_ICONS, STATUS_CHIP_COLORS, itemPath, labelFor, RETIRE_REASONS, DISPOSAL_METHODS,
 } from '../config/itemsConfig';
 import RetireItemModal from '../components/RetireItemModal';
-import { MoreVertical, Pencil, Trash2, ExternalLink, Archive } from 'lucide-react';
+import { MoreVertical, Pencil, Trash2, ExternalLink, Archive, Package, AlertTriangle } from 'lucide-react';
 import { usePhotoUpload } from '@spookydecs/ui';
 
 interface RelatedUrls {
@@ -116,9 +118,6 @@ export default function DetailPage() {
   );
 
   // ── Derived maintenance state ──────────────────────────────────────────────
-  const inProgressRecords = maintenance.filter(
-    r => r.status === 'in_progress'
-  );
   const completedRecords = maintenance
     .filter(r => r.status === 'completed')
     .sort((a, b) => {
@@ -246,8 +245,9 @@ export default function DetailPage() {
     },
   ];
 
-  const NAV_LINKS = [
+  const navItems: SectionNavItem[] = [
     { id: 'overview',      label: 'Overview' },
+    ...(item.status === 'Retired' ? [{ id: 'retirement', label: 'Retirement' }] : []),
     { id: 'storage',       label: 'Storage' },
     { id: 'deployment',    label: 'Deployment' },
     { id: 'finance',       label: 'Finance' },
@@ -256,35 +256,127 @@ export default function DetailPage() {
     { id: 'related-links', label: 'Related Links' },
   ];
 
+  // Status-aware "where is it now" line. Renders nothing without deployment/storage data.
+  const ClassIcon = CLASS_ICONS[item.class] ?? Package;
+  let where: { text: string; tone: 'primary' | 'default' } | null = null;
+  if (item.status === 'Deployed' && deploy.last_deployment_id) {
+    const since = deploy.last_deployed_at ? ` since ${new Date(String(deploy.last_deployed_at)).toLocaleDateString()}` : '';
+    where = { text: `Deployed in ${deploy.last_deployment_id}${since}`, tone: 'primary' };
+  } else if (item.status === 'Packed' && toteId) {
+    where = { text: `Packed in ${toteId}${storage.location ? ` · ${storage.location}` : ''}`, tone: 'default' };
+  }
+
+  const overviewRows: SectionRow[] = ([
+    item.height_length ? { label: 'Dimensions', value: `${item.height_length} ft` } : null,
+    item.stakes        ? { label: 'Stakes', value: String(item.stakes) } : null,
+    item.tethers       ? { label: 'Tethers', value: String(item.tethers) } : null,
+    item.color         ? { label: 'Color', value: item.color } : null,
+    item.bulb_type     ? { label: 'Bulb Type', value: item.bulb_type } : null,
+    item.length        ? { label: 'Length', value: `${item.length} ft` } : null,
+    item.male_ends     ? { label: 'Male Ends', value: String(item.male_ends) } : null,
+    item.female_ends   ? { label: 'Female Ends', value: String(item.female_ends) } : null,
+    item.watts         ? { label: 'Watts', value: item.watts } : null,
+    item.amps          ? { label: 'Amps', value: item.amps } : null,
+    { label: 'Power Required', value: item.power_inlet ? 'Yes' : 'No' },
+  ] as (SectionRow | null)[]).filter((r): r is SectionRow => r !== null);
+
+  const retirementRows: SectionRow[] = [
+    { label: 'Reason', value: labelFor(RETIRE_REASONS, item.retirement_reason) },
+    { label: 'Disposal', value: labelFor(DISPOSAL_METHODS, item.retirement_disposal_method) },
+    { label: 'Retired', value: item.retired_at ? new Date(item.retired_at).toLocaleString() : '—' },
+    { label: 'Retired by', value: item.retired_by || '—' },
+    ...(item.retirement_notes ? [{ label: 'Notes', value: item.retirement_notes }] : []),
+  ];
+
+  const storageRows: SectionRow[] = [
+    // Packing display driven off canonical status (#280) — Packed = in a tote
+    { label: 'Status', value: item.status === 'Packed' ? 'Packed' : 'Not Packed' },
+    ...(toteId ? [{ label: 'Tote', value: toteId }] : []),
+    ...(storage.location ? [{ label: 'Location', value: storage.location }] : []),
+  ];
+
+  const previousDeploys = (deploy.previous_deployments as string[] | undefined) ?? [];
+  const deploymentRows: SectionRow[] = [
+    {
+      label: deploy.deployed ? 'Deployment' : 'Last deployment',
+      value: deploy.last_deployment_id ? <span className="font-mono text-small">{String(deploy.last_deployment_id)}</span> : '—',
+    },
+    ...(deploy.deployed && deploy.last_deployed_at
+      ? [{ label: 'Deployed', value: new Date(String(deploy.last_deployed_at)).toLocaleDateString() }]
+      : []),
+    // History row shows unless the item has never been deployed.
+    ...(deploy.last_deployment_id || previousDeploys.length
+      ? [{ label: 'Deployment history', value: previousDeploys.length ? <span className="font-mono text-small">{previousDeploys.join(', ')}</span> : '—' }]
+      : []),
+  ];
+
+  const financeRows: SectionRow[] = [
+    { label: 'Cost', value: hasCost ? `$${vendor.cost}` : '—' },
+    { label: 'Current Value', value: hasValue ? `$${vendor.value}` : '—' },
+    { label: 'Manufacturer', value: String(vendor.manufacturer || '—') },
+    { label: 'Vendor', value: String(vendor.vendor_store || '—') },
+  ];
+
   return (
     <div className="pb-24">
       <Breadcrumbs crumbs={[{ label: 'Items', to: '/' }, { label: 'All Items', to: '/items' }, { label: item.short_name }]} />
 
-      {/* ── Header ─────────────────────────────────────────────────────────── */}
-      <div className="flex gap-4 mb-6">
-        {item.images?.cloudfront_url ? (
-          <SpookyImage
-            {...photoUrls(item.images)}
-            alt={item.short_name}
-            ratio="1/1"
-            fit="cover"
-            eager
-            className="w-24 h-24 rounded-xl flex-shrink-0"
-          />
-        ) : (
-          <div className="w-24 h-24 rounded-xl bg-default-100 flex items-center justify-center text-4xl flex-shrink-0">
-            {getClassIcon(item.class)}
-          </div>
-        )}
-        <div className="flex-1 min-w-0">
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <Typography type="h4" className="text-foreground">{item.short_name}</Typography>
-              <Typography type="body-xs" className="text-foreground-400 mt-0.5">{item.id}</Typography>
-              <Typography type="body-sm" className="text-foreground-500 mt-1">
-                {item.class_type} · {getSeasonIcon(item.season)} {item.season}
-              </Typography>
+      {/* ── Summary card ───────────────────────────────────────────────────── */}
+      <Card shadow="md" className="mb-4 bg-content1">
+        <CardBody className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-5 p-5 sm:grid-cols-[auto_minmax(0,1fr)_auto]">
+          {item.images?.cloudfront_url ? (
+            <SpookyImage
+              {...photoUrls(item.images)}
+              alt={item.short_name}
+              ratio="1/1"
+              fit="cover"
+              eager
+              className="h-28 w-28 flex-shrink-0 rounded-xl"
+            />
+          ) : (
+            <div className="grid h-28 w-28 flex-shrink-0 place-items-center rounded-xl bg-default-100 text-default-500">
+              <ClassIcon size={44} aria-hidden="true" />
             </div>
+          )}
+
+          <div className="min-w-0">
+            <Typography type="h4" className="text-foreground">{item.short_name}</Typography>
+            <Typography type="body-xs" as="div" className="mt-0.5 truncate font-mono text-default-500">{item.id}</Typography>
+            <div className="mt-3 flex flex-wrap gap-1.5">
+              <StatusChip value={item.status} colorMap={STATUS_CHIP_COLORS} />
+              <SeasonChip value={item.season} />
+              <Chip size="sm" variant="bordered">{item.class}{item.class_type ? ` · ${item.class_type}` : ''}</Chip>
+              {item.operational_status === false
+                ? <Chip size="sm" variant="flat" color="danger">Non-Operational</Chip>
+                : <Chip size="sm" variant="flat" color="success">Operational</Chip>}
+              {repairData.needs_repair && <Chip size="sm" variant="flat" color="warning">Needs Repair</Chip>}
+            </div>
+            {(where || activeRepairs.length > 0) && (
+              <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+                {where && <WhereLine tone={where.tone}>{where.text}</WhereLine>}
+                {activeRepairs.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => scrollTo('maintenance')}
+                    className="inline-flex items-center gap-1.5 rounded-medium bg-warning/15 px-2.5 py-1 text-small font-medium text-warning-700 hover:bg-warning/25 dark:text-warning"
+                  >
+                    <AlertTriangle size={14} aria-hidden="true" />
+                    {activeRepairs.length} open repair{activeRepairs.length !== 1 ? 's' : ''}
+                  </button>
+                )}
+              </div>
+            )}
+            {item.date_acquired && (
+              <p className="mt-2 text-xs text-foreground-400">Acquired: {item.date_acquired}</p>
+            )}
+          </div>
+
+          <div className="col-span-full flex items-center gap-2 sm:col-span-1">
+            {canWrite && (
+              <Button size="sm" color="primary" startContent={<Pencil size={14} />} onPress={() => navigate(itemPath(item.id, '/edit'))}>
+                Edit
+              </Button>
+            )}
             {(canWrite || canAdmin) && (
               <Dropdown>
                 <DropdownTrigger>
@@ -315,140 +407,52 @@ export default function DetailPage() {
               </Dropdown>
             )}
           </div>
+        </CardBody>
+      </Card>
 
-          {/* Badges */}
-          <div className="flex flex-wrap gap-2 mt-2">
-            <Chip size="sm" style={{ backgroundColor: getStatusColor(item.status), color: 'white' }}>
-              {item.status}
-            </Chip>
-            {repairData.needs_repair && <Chip size="sm" color="warning">Needs Repair</Chip>}
-            {item.operational_status === false && <Chip size="sm" color="danger">Non-Operational</Chip>}
-            {inProgressRecords.length > 0 && (
-              <button
-                className="text-xs text-primary underline"
-                onClick={() => scrollTo('maintenance')}
-              >
-                {inProgressRecords.length} record{inProgressRecords.length !== 1 ? 's' : ''} in progress →
-              </button>
-            )}
-          </div>
-
-          {item.date_acquired && (
-            <p className="text-xs text-foreground-400 mt-1">Acquired: {item.date_acquired}</p>
-          )}
-        </div>
+      {/* ── Section nav ────────────────────────────────────────────────────── */}
+      <div className="mb-4">
+        <SectionNav items={navItems} />
       </div>
 
-      {/* ── Quick Nav ──────────────────────────────────────────────────────── */}
-      <div className="flex flex-wrap gap-x-4 gap-y-1 mb-6 text-sm border-b border-default-100 pb-3">
-        <span className="text-foreground-400">Jump to:</span>
-        {NAV_LINKS.map(l => (
-          <button
-            key={l.id}
-            className="text-primary hover:underline"
-            onClick={() => scrollTo(l.id)}
-          >
-            {l.label}
-          </button>
-        ))}
-      </div>
-
-      {/* ── Overview ───────────────────────────────────────────────────────── */}
-      <section id="overview" className="mb-4">
-        <SectionCard title="Overview">
-          <div className="grid grid-cols-2 gap-x-6 gap-y-1">
-            {item.height_length && <Field label="Dimensions" value={`${item.height_length} ft`} />}
-            {item.stakes        && <Field label="Stakes"     value={String(item.stakes)} />}
-            {item.tethers       && <Field label="Tethers"    value={String(item.tethers)} />}
-            {item.color         && <Field label="Color"      value={item.color} />}
-            {item.bulb_type     && <Field label="Bulb Type"  value={item.bulb_type} />}
-            {item.length        && <Field label="Length"     value={`${item.length} ft`} />}
-            {item.male_ends     && <Field label="Male Ends"  value={String(item.male_ends)} />}
-            {item.female_ends   && <Field label="Female Ends" value={String(item.female_ends)} />}
-            {item.watts         && <Field label="Watts"      value={item.watts} />}
-            {item.amps          && <Field label="Amps"       value={item.amps} />}
-            <Field label="Power Required" value={item.power_inlet ? 'Yes' : 'No'} />
-          </div>
-          {item.general_notes && (
-            <div className="mt-3 pt-3 border-t border-default-100">
-              <Typography type="body-xs" className="text-foreground-400 mb-1">Notes</Typography>
-              <Typography type="body-sm">{item.general_notes}</Typography>
-            </div>
-          )}
-        </SectionCard>
-      </section>
-
-      {/* ── Retirement (#706) ──────────────────────────────────────────────── */}
-      {item.status === 'Retired' && (
-        <section id="retirement" className="mb-4">
-          <SectionCard title="Retirement">
-            <div className="grid grid-cols-2 gap-x-6 gap-y-1">
-              <Field label="Reason"   value={labelFor(RETIRE_REASONS, item.retirement_reason)} />
-              <Field label="Disposal" value={labelFor(DISPOSAL_METHODS, item.retirement_disposal_method)} />
-              <Field label="Retired"  value={item.retired_at ? new Date(item.retired_at).toLocaleString() : '—'} />
-              <Field label="Retired by" value={item.retired_by || '—'} />
-              {item.retirement_notes && <Field label="Notes" value={item.retirement_notes} />}
-            </div>
-          </SectionCard>
-        </section>
-      )}
-
-      {/* ── Storage ────────────────────────────────────────────────────────── */}
-      <section id="storage" className="mb-4">
-        <SectionCard title="Storage">
-          <div className="grid grid-cols-2 gap-x-6 gap-y-1">
-            {/* Packing display driven off canonical status (#280) — Packed = in a tote */}
-            <Field label="Status"   value={item.status === 'Packed' ? 'Packed' : 'Not Packed'} />
-            {toteId           && <Field label="Tote"     value={toteId} />}
-            {storage.location && <Field label="Location" value={storage.location} />}
-          </div>
-        </SectionCard>
-      </section>
-
-      {/* ── Deployment ─────────────────────────────────────────────────────── */}
-      <section id="deployment" className="mb-4">
-        <SectionCard title="Deployment">
-          <p className="text-xs text-foreground-400 font-medium mb-2">Current Status</p>
-          {deploy.deployed ? (
-            <div className="grid grid-cols-2 gap-x-6 gap-y-1 mb-3">
-              {deploy.last_deployment_id && <Field label="Deployment ID" value={String(deploy.last_deployment_id)} />}
-              {deploy.last_deployed_at   && (
-                <Field label="Deployed" value={new Date(String(deploy.last_deployed_at)).toLocaleString()} />
-              )}
-            </div>
-          ) : (
-            <p className="text-sm text-foreground-400 mb-3">Not currently deployed</p>
-          )}
-          {(deploy.previous_deployments as string[] | undefined)?.length ? (
-            <>
-              <p className="text-xs text-foreground-400 font-medium mb-2">Previous Deployments</p>
-              <div className="flex flex-col gap-1">
-                {(deploy.previous_deployments as string[]).map(d => (
-                  <p key={d} className="text-sm font-mono text-foreground-600">{d}</p>
-                ))}
+      {/* Two-column grid like the approved mockup: Overview wide, then Storage|Deployment, Finance|Maintenance */}
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+        <div className="lg:col-span-2">
+          <SectionCard id="overview" title="Overview" rows={overviewRows} columns={2}>
+            {item.general_notes && (
+              <div className="mt-3 pt-3 border-t border-divider">
+                <Typography type="body-xs" className="text-foreground-400 mb-1">Notes</Typography>
+                <Typography type="body-sm">{item.general_notes}</Typography>
               </div>
-            </>
-          ) : null}
-        </SectionCard>
-      </section>
+            )}
+          </SectionCard>
+        </div>
 
-      {/* ── Finance ────────────────────────────────────────────────────────── */}
-      <section id="finance" className="mb-4">
-        <SectionCard title="Finance">
-          <div className="grid grid-cols-2 gap-x-6 gap-y-1">
-            <Field label="Cost"         value={hasCost  ? `$${vendor.cost}`  : '—'} />
-            <Field label="Current Value" value={hasValue ? `$${vendor.value}` : '—'} />
-            <Field label="Manufacturer" value={String(vendor.manufacturer || '—')} />
-            <Field label="Vendor"       value={String(vendor.vendor_store  || '—')} />
+        {/* Retirement (#706) */}
+        {item.status === 'Retired' && (
+          <div className="lg:col-span-2">
+            <SectionCard id="retirement" title="Retirement" rows={retirementRows} columns={2} />
           </div>
-        </SectionCard>
-      </section>
+        )}
+
+        <SectionCard id="storage" title="Storage" rows={storageRows} />
+
+        <SectionCard
+          id="deployment"
+          title="Deployment"
+          actions={deploy.deployed
+            ? <Chip size="sm" variant="flat" color="primary">Deployed</Chip>
+            : <Chip size="sm" variant="flat">Not deployed</Chip>}
+          rows={deploymentRows}
+        />
+
+        <SectionCard id="finance" title="Finance" rows={financeRows} />
 
       {/* ── Maintenance ────────────────────────────────────────────────────── */}
-      <section id="maintenance" className="mb-4">
         <SectionCard
+          id="maintenance"
           title="Maintenance"
-          action={maintUrl ? (
+          actions={maintUrl ? (
             <Button size="sm" variant="flat" endContent={<ExternalLink size={12} />}
               onPress={() => window.open(maintUrl, '_blank')}>
               View All
@@ -554,13 +558,13 @@ export default function DetailPage() {
             </Subsection>
           )}
         </SectionCard>
-      </section>
 
       {/* ── Photos ─────────────────────────────────────────────────────────── */}
-      <section id="photos" className="mb-4">
+        <div className="lg:col-span-2">
         <SectionCard
+          id="photos"
           title="Photos"
-          action={canWrite ? (
+          actions={canWrite ? (
             <Button size="sm" variant="flat" onPress={handleUploadPhoto}>+ Upload</Button>
           ) : undefined}
         >
@@ -571,11 +575,11 @@ export default function DetailPage() {
             enableUpload={canWrite}
           />
         </SectionCard>
-      </section>
+        </div>
 
       {/* ── Related Links ──────────────────────────────────────────────────── */}
-      <section id="related-links" className="mb-4">
-        <SectionCard title="Related Links">
+        <div className="lg:col-span-2">
+        <SectionCard id="related-links" title="Related Links">
           <div className="flex flex-col divide-y divide-default-100">
             {relatedLinks.map(link => (
               link.disabled ? (
@@ -604,7 +608,8 @@ export default function DetailPage() {
             ))}
           </div>
         </SectionCard>
-      </section>
+        </div>
+      </div>
 
       {/* ── Cascade delete modal ───────────────────────────────────────────── */}
       <Modal isOpen={showCascade} onClose={() => setShowCascade(false)} placement="center">
@@ -660,22 +665,6 @@ export default function DetailPage() {
 }
 
 // ── Shared sub-components ────────────────────────────────────────────────────
-
-function SectionCard({ title, children, action }: {
-  title: string;
-  children: React.ReactNode;
-  action?: React.ReactNode;
-}) {
-  return (
-    <Card>
-      <CardHeader className="flex justify-between items-center">
-        <Typography type="h5" className="text-foreground">{title}</Typography>
-        {action}
-      </CardHeader>
-      <CardBody className="pt-0">{children}</CardBody>
-    </Card>
-  );
-}
 
 function Subsection({ title, children }: { title: string; children: React.ReactNode }) {
   return (
