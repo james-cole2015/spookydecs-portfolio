@@ -1,9 +1,8 @@
 // ItemsCards — grid of item cards (#332)
 import { Card, CardBody, CardFooter, Button, Chip } from '@heroui/react';
-import { Eye, Pencil, Trash2 } from 'lucide-react';
-import { EmptyState, useToast, Typography, ConfirmDialog, SpookyImage, photoUrls } from '@spookydecs/ui';
+import { Eye, Pencil, Trash2, Wrench, Sparkles, Lightbulb, Plug, Package, type LucideIcon } from 'lucide-react';
+import { EmptyState, useToast, Typography, ConfirmDialog, SpookyImage, SeasonChip, StatusChip, photoUrls, type ChipColor } from '@spookydecs/ui';
 import { type Item } from '../api/types';
-import { getPlaceholderIcon, getSeasonIcon, getStatusColor } from '../config/itemsConfig';
 import { useState } from 'react';
 
 interface Props {
@@ -15,12 +14,21 @@ interface Props {
   canDelete: boolean;
 }
 
-function statusVariant(status: string): 'success' | 'default' | 'primary' | 'danger' {
-  if (status === 'Ready') return 'success';
-  if (status === 'Deployed') return 'primary';
-  if (status === 'Retired') return 'danger';
-  return 'default';
-}
+const CLASS_ICONS: Record<string, LucideIcon> = {
+  Decoration: Sparkles,
+  Light: Lightbulb,
+  Accessory: Plug,
+};
+
+const STATUS_COLORS: Record<string, ChipColor> = {
+  Ready: 'success',
+  Packed: 'default',
+  Staged: 'warning',
+  PreDeployment: 'primary',
+  Deployed: 'primary',
+  TearDown: 'warning',
+  Retired: 'danger',
+};
 
 export function ItemsCards({ items, onView, onEdit, onDelete, canWrite, canDelete }: Props) {
   const toast = useToast();
@@ -46,11 +54,10 @@ export function ItemsCards({ items, onView, onEdit, onDelete, canWrite, canDelet
 
   return (
     <>
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
         {items.map((item) => {
           const photo = item.images?.cloudfront_url;
-          const placeholder = getPlaceholderIcon(item.class, item.season);
-          const seasonIcon = getSeasonIcon(item.season);
+          const ClassIcon = CLASS_ICONS[item.class] ?? Package;
 
           return (
             <Card
@@ -64,20 +71,22 @@ export function ItemsCards({ items, onView, onEdit, onDelete, canWrite, canDelet
                   {photo ? (
                     <SpookyImage {...photoUrls(item.images)} alt={item.short_name} ratio="1/1" fit="cover" className="w-16 h-16 rounded-lg flex-shrink-0" />
                   ) : (
-                    <div className="w-16 h-16 rounded-lg bg-default-100 flex items-center justify-center text-3xl flex-shrink-0">
-                      {placeholder}
+                    <div className="w-16 h-16 rounded-lg bg-default-100 flex items-center justify-center text-default-500 flex-shrink-0">
+                      <ClassIcon size={28} aria-hidden="true" />
                     </div>
                   )}
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1">
                       <Typography type="h6" as="div" className="truncate text-foreground">{item.short_name}</Typography>
                       {item.maintenance?.repair_data?.needs_repair && item.operational_status !== false && (
-                        <span title="Needs repair">🔧</span>
+                        <Wrench size={14} className="flex-none text-warning" aria-label="Needs repair" />
                       )}
                     </div>
-                    <Typography type="body-xs" as="div" className="text-foreground-500">{item.class_type} · {seasonIcon} {item.season}</Typography>
+                    <Typography type="body-xs" as="div" className="truncate font-mono text-default-500">{item.id}</Typography>
+                    <Typography type="body-xs" as="div" className="text-foreground-500">{item.class_type}</Typography>
                     <div className="flex flex-wrap gap-1 mt-1">
-                      <Chip size="sm" variant="flat" color={statusVariant(item.status)}>{item.status}</Chip>
+                      <StatusChip value={item.status} colorMap={STATUS_COLORS} />
+                      <SeasonChip value={item.season} />
                       {item.operational_status === false && (
                         <Chip size="sm" variant="flat" color="danger">Non-Operational</Chip>
                       )}
