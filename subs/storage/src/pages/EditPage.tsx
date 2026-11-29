@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Card, CardBody, Button } from '@heroui/react';
-import { Pencil, Save } from 'lucide-react';
+import { Save, Trash2 } from 'lucide-react';
 import { storageAPI } from '../api/storageApi';
-import { Breadcrumbs, PageHeader, LoadingState, ErrorState, useAuth } from '@spookydecs/ui';
+import type { StorageUnit } from '../config/storageConfig';
+import { Breadcrumbs, PageHeader, LoadingState, ErrorState, ConfirmDialog, Typography, useAuth } from '@spookydecs/ui';
 import { StorageForm, validateForm, type FormData } from '../components/StorageForm';
 import { useToast } from '@spookydecs/ui';
 
@@ -12,6 +13,7 @@ export default function EditPage() {
   const navigate = useNavigate();
   const toast = useToast();
   const { hasMinRole } = useAuth();
+  const canDelete = hasMinRole('admin');
 
   const [classType, setClassType] = useState<string>('Tote');
   const [data, setData] = useState<FormData>({});
@@ -19,6 +21,9 @@ export default function EditPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [unit, setUnit] = useState<StorageUnit | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -28,6 +33,7 @@ export default function EditPage() {
         const unit = await storageAPI.getById(id);
         if (!unit) throw new Error('Storage unit not found');
         if (!active) return;
+        setUnit(unit);
         setClassType(String(unit.class_type));
         setData({
           season: String(unit.season ?? ''),
@@ -76,6 +82,31 @@ export default function EditPage() {
     }
   }
 
+  // Same guards as the detail page: a unit with contents/supplies can't be deleted.
+  async function doDelete() {
+    if (!unit) return;
+    if (unit.is_supply_tote ? (unit.supplies ?? []).length > 0 : (unit.contents_count ?? 0) > 0) {
+      toast.showError(
+        unit.is_supply_tote
+          ? 'Cannot delete a supply tote with supplies. Remove all supplies first.'
+          : 'Cannot delete a storage unit with contents. Remove all items first.',
+      );
+      setConfirmDelete(false);
+      return;
+    }
+    setDeleting(true);
+    try {
+      await storageAPI.delete(unit.id);
+      toast.showSuccess(`Storage unit "${unit.short_name}" deleted`);
+      navigate('/storage');
+    } catch (e: any) {
+      toast.showError(e?.message ?? 'Failed to delete storage unit');
+    } finally {
+      setDeleting(false);
+      setConfirmDelete(false);
+    }
+  }
+
   if (!hasMinRole('builder')) {
     return (
       <div>
@@ -88,20 +119,42 @@ export default function EditPage() {
   if (error) return <ErrorState message={error} />;
 
   return (
-    <div>
+    <div className="mx-auto w-full max-w-3xl">
       <Breadcrumbs
-        crumbs={[{ label: 'Storage', to: '/' }, { label: 'Totes', to: '/storage' }, { label: data.short_name || id }, { label: 'Edit' }]}
+        crumbs={[{ label: 'Storage', to: '/' }, { label: 'Totes', to: '/storage' }, { label: data.short_name || id, to: `/storage/${id}` }, { label: 'Edit' }]}
       />
-      <PageHeader title="Edit Storage Unit" icon={<Pencil size={24} />} />
+      <PageHeader title={`Edit ${data.short_name || 'Storage Unit'}`} subtitle={id} />
       <Card shadow="md" className="bg-content1">
-        <CardBody className="gap-4">
+        <CardBody className="gap-4 p-5">
+          <div>
+            <Typography type="h6" className="text-foreground">Details</Typography>
+            <Typography type="body-sm" className="text-default-500">Changes apply immediately. The ID cannot be changed.</Typography>
+          </div>
           <StorageForm classType={classType} data={data} errors={errors} onChange={setData} />
-          <div className="flex justify-between">
-            <Button variant="light" onPress={() => navigate(`/storage/${id}`)}>Cancel</Button>
-            <Button color="primary" variant="shadow" startContent={<Save size={18} />} onPress={save} isLoading={saving}>Save Changes</Button>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-divider pt-4">
+            {canDelete ? (
+              <Button variant="light" color="danger" startContent={<Trash2 size={18} />} onPress={() => setConfirmDelete(true)} data-testid="edit-delete-btn">
+                Delete unit
+              </Button>
+            ) : <span />}
+            <div className="flex gap-2">
+              <Button variant="light" onPress={() => navigate(`/storage/${id}`)}>Cancel</Button>
+              <Button color="primary" startContent={<Save size={18} />} onPress={save} isLoading={saving}>Save Changes</Button>
+            </div>
           </div>
         </CardBody>
       </Card>
+      <ConfirmDialog
+        isOpen={confirmDelete}
+        title="Delete storage unit?"
+        body={<p>Delete <strong>{unit?.short_name}</strong>? This cannot be undone.</p>}
+        confirmLabel="Delete"
+        confirmTestId="confirm-delete"
+        isDestructive
+        isLoading={deleting}
+        onConfirm={doDelete}
+        onClose={() => setConfirmDelete(false)}
+      />
     </div>
   );
 }

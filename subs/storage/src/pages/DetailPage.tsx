@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Button, Card, CardBody, CardHeader, Chip, Image, Divider } from '@heroui/react';
-import { PackageCheck, Pencil, Printer, RotateCw, Trash2, Warehouse } from 'lucide-react';
+import { Button, Card, CardBody, Chip, Image, Dropdown, DropdownTrigger, DropdownMenu, DropdownItem } from '@heroui/react';
+import { PackageCheck, Pencil, Printer, RotateCw, Trash2, Warehouse, MoreVertical, Plus, X, Package } from 'lucide-react';
 import { storageAPI, photosAPI } from '../api/storageApi';
 import { getPlaceholderImage, STORAGE_STATUS_COLORS, type StorageUnit, type SupplyEntry } from '../config/storageConfig';
 import { SupplyListEditor } from '../components/SupplyListEditor';
@@ -17,6 +17,10 @@ import {
   useAuth,
   PhotoGallery,
   ConfirmDialog,
+  SectionCard,
+  SectionNav,
+  WhereLine,
+  type SectionNavItem,
   SeasonChip,
   StatusChip,
   useToast,
@@ -217,69 +221,163 @@ export default function DetailPage() {
   // Supply totes label from unit.supplies, not packed contents.
   const labelContents = unit.is_supply_tote ? [] : (contents as LabelItem[]);
   const images = (unit.images as Record<string, string> | undefined) ?? {};
-  const hero = images.photo_url || images.thumb_cloudfront_url || getPlaceholderImage();
+  const hero = images.photo_url || images.thumb_cloudfront_url || null;
   const status = String(unit.status ?? 'Empty');
   // Mark as Packed is disabled once already Packed; Stored can still come back to Packed
   // (un-storing) so items can be removed again (#634).
-  const packDisabled = status === 'Packed';
-  // Mark as Stored is only enabled from Packed (a Stored unit shows both greyed out).
-  const storeDisabled = status !== 'Packed';
+  // Mark as Stored is only enabled from Packed. The lifecycle primary action shows the one
+  // enabled transition: Packed -> "Mark as Stored", otherwise -> "Mark as Packed".
+  const nextIsStore = status === 'Packed';
   // Items can't be removed from a Stored/Staged tote until it's un-stored back to
   // Packed — status for those is deployment-adjacent and isn't recomputed on removal (#634).
   const removeItemsDisabled = status === 'Stored' || status === 'Staged';
 
+  const countText = unit.is_supply_tote
+    ? `${supplies.length} supplies`
+    : `${contents.length} item${contents.length === 1 ? '' : 's'} inside`;
+  const placedStatus = status === 'Packed' || status === 'Stored';
+  const whereText = unit.location
+    ? placedStatus
+      ? `${status} in ${unit.location}`
+      : `${status} · ${unit.location}`
+    : status;
+
+  const navItems: SectionNavItem[] = [
+    unit.is_supply_tote ? { id: 'supplies', label: 'Supplies' } : { id: 'contents', label: 'Contents' },
+    { id: 'photos', label: 'Photos' },
+    { id: 'label', label: 'Label' },
+  ];
+
   return (
-    <div>
+    <div className="mx-auto w-full max-w-5xl">
       <Breadcrumbs
         crumbs={[{ label: 'Storage', to: '/' }, { label: 'Totes', to: '/storage' }, { label: unit.short_name }]}
       />
 
+      {/* ── Summary card ───────────────────────────────────────────────────── */}
       <Card shadow="md" className="bg-content1">
-        <CardHeader className="flex flex-wrap items-start justify-between gap-4">
-          <div className="flex gap-4">
-            <Image src={hero} alt={unit.short_name} width={120} height={120} radius="lg" className="h-[120px] w-[120px] object-cover" />
-            <div>
-              <Typography type="h4" className="text-foreground">{unit.short_name}</Typography>
-              <Typography type="body-sm" className="text-default-500">{unit.id}</Typography>
-              <div className="mt-2 flex flex-wrap gap-1">
-                <SeasonChip value={String(unit.season ?? '')} label={String(unit.season ?? '—')} />
-                <Chip size="sm" variant="flat">{String(unit.class_type)}</Chip>
-                {unit.is_supply_tote && <Chip size="sm" variant="flat" color="warning">Supply Tote</Chip>}
-                {unit.location && <Chip size="sm" variant="flat">{String(unit.location)}</Chip>}
-                {unit.size && <Chip size="sm" variant="flat">{String(unit.size)}</Chip>}
-                <StatusChip value={status} colorMap={STORAGE_STATUS_COLORS} />
-              </div>
+        <CardBody className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-5 p-5 sm:grid-cols-[auto_minmax(0,1fr)_auto]">
+          {hero ? (
+            <Image src={hero} alt={unit.short_name} width={112} height={112} radius="lg" className="h-28 w-28 object-cover" />
+          ) : (
+            <div className="grid h-28 w-28 place-items-center rounded-large bg-default-100 text-default-500">
+              <Package size={44} aria-hidden="true" />
             </div>
+          )}
+          <div className="min-w-0">
+            <Typography type="h4" className="text-foreground">{unit.short_name}</Typography>
+            <Typography type="body-xs" as="div" className="mt-0.5 truncate font-mono text-default-500">{unit.id}</Typography>
+            <div className="mt-3 flex flex-wrap gap-1.5">
+              <StatusChip value={status} colorMap={STORAGE_STATUS_COLORS} />
+              <SeasonChip value={String(unit.season ?? '')} label={String(unit.season ?? '—')} />
+              <Chip size="sm" variant="bordered">{String(unit.class_type)}</Chip>
+              {unit.is_supply_tote && <Chip size="sm" variant="flat" color="warning">Supply Tote</Chip>}
+              {unit.size && <Chip size="sm" variant="bordered">{String(unit.size)}</Chip>}
+            </div>
+            <WhereLine className="mt-3">{`${whereText} · ${countText}`}</WhereLine>
+            {unit.general_notes ? (
+              <Typography type="body-sm" className="mt-2 text-default-500">{String(unit.general_notes)}</Typography>
+            ) : null}
           </div>
-          <div className="flex flex-wrap gap-2">
-            {canWrite && (
-              <Button color="secondary" variant="flat" isDisabled={packDisabled} startContent={<PackageCheck size={18} />} onPress={() => setConfirm('markPacked')} data-testid="mark-packed-btn">Mark as Packed</Button>
+          <div className="col-span-full flex flex-wrap items-center gap-2 sm:col-span-1">
+            {canWrite && nextIsStore && (
+              <Button color="primary" startContent={<Warehouse size={18} />} onPress={() => setConfirm('store')} data-testid="mark-stored-btn">Mark as Stored</Button>
             )}
-            {canWrite && (
-              <Button color="primary" variant="flat" isDisabled={storeDisabled} startContent={<Warehouse size={18} />} onPress={() => setConfirm('store')} data-testid="mark-stored-btn">Mark as Stored</Button>
+            {canWrite && !nextIsStore && (
+              <Button color="primary" startContent={<PackageCheck size={18} />} onPress={() => setConfirm('markPacked')} data-testid="mark-packed-btn">Mark as Packed</Button>
             )}
             {canWrite && (
               <Button variant="flat" startContent={<Pencil size={18} />} onPress={() => navigate(`/storage/${unit.id}/edit`)}>Edit</Button>
             )}
             {canDelete && (
-              <Button color="danger" variant="light" startContent={<Trash2 size={18} />} onPress={() => setConfirm('delete')} data-testid="delete-btn">Delete</Button>
+              <Dropdown>
+                <DropdownTrigger>
+                  <Button isIconOnly variant="flat" aria-label="More actions" data-testid="unit-actions-menu"><MoreVertical size={18} /></Button>
+                </DropdownTrigger>
+                <DropdownMenu aria-label="Unit actions">
+                  <DropdownItem key="delete" color="danger" className="text-danger" startContent={<Trash2 size={16} />} onPress={() => setConfirm('delete')} data-testid="delete-btn">
+                    Delete
+                  </DropdownItem>
+                </DropdownMenu>
+              </Dropdown>
             )}
           </div>
-        </CardHeader>
-        {unit.general_notes ? (
-          <CardBody className="pt-0">
-            <Typography type="body" className="text-default-500">{String(unit.general_notes)}</Typography>
-          </CardBody>
-        ) : null}
+        </CardBody>
       </Card>
 
-      <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <Card shadow="md" className="bg-content1">
-          <CardHeader>
-            <Typography type="h5" className="text-foreground">Photos</Typography>
-          </CardHeader>
-          <Divider />
-          <CardBody>
+      {/* ── Section nav ────────────────────────────────────────────────────── */}
+      <div className="my-4">
+        <SectionNav items={navItems} />
+      </div>
+
+      <div className="flex flex-col gap-4">
+        {unit.is_supply_tote ? (
+          <SectionCard
+            id="supplies"
+            title={`Supplies (${supplies.length})`}
+            actions={canWrite ? (
+              <Button size="sm" color="primary" variant="flat" onPress={doSaveSupplies} isLoading={savingSupplies}>
+                Save Supplies
+              </Button>
+            ) : undefined}
+          >
+            <div className="flex flex-col gap-2 pt-2">
+              <SupplyListEditor supplies={supplies} onChange={setSupplies} disabled={!canWrite} />
+            </div>
+          </SectionCard>
+        ) : (
+          <SectionCard
+            id="contents"
+            title={`Contents (${contents.length})`}
+            actions={canWrite && !removeItemsDisabled ? (
+              <Button size="sm" variant="flat" startContent={<Plus size={14} />} onPress={() => navigate(`/storage/pack/${unit.id}`)}>
+                Add items
+              </Button>
+            ) : undefined}
+          >
+            {contents.length === 0 ? (
+              <Typography type="body-sm" className="py-6 text-center text-default-500">
+                No items in this storage unit.
+              </Typography>
+            ) : (
+              <div className="divide-y divide-divider">
+                {contents.map((item) => (
+                  <div key={item.id} data-testid={`content-item-${item.id}`} className="flex items-center gap-3 py-2.5">
+                    <Image
+                      src={item.images?.photo_url || getPlaceholderImage()}
+                      alt={item.short_name ?? item.id}
+                      width={38}
+                      height={38}
+                      radius="sm"
+                      className="h-[38px] w-[38px] object-cover"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <Typography type="body-sm" as="div" className="truncate font-medium text-foreground">{item.short_name ?? item.id}</Typography>
+                      <Typography type="body-xs" as="div" className="truncate font-mono text-default-500">{item.id}</Typography>
+                    </div>
+                    {canWrite && (
+                      <Button
+                        isIconOnly
+                        size="sm"
+                        variant="light"
+                        color="danger"
+                        aria-label={`Remove ${item.short_name ?? item.id}`}
+                        isDisabled={removeItemsDisabled}
+                        data-testid={`remove-item-${item.id}`}
+                        onPress={() => setConfirm({ type: 'remove', itemId: item.id })}
+                      >
+                        <X size={16} />
+                      </Button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </SectionCard>
+        )}
+
+        <SectionCard id="photos" title="Photos">
+          <div className="pt-2">
             <PhotoGallery
               context="storage"
               entityId={unit.id}
@@ -287,110 +385,53 @@ export default function DetailPage() {
               photoType="storage"
               maxPhotos={2}
             />
-          </CardBody>
-        </Card>
+          </div>
+        </SectionCard>
 
-        {unit.is_supply_tote ? (
-          <Card shadow="md" className="bg-content1">
-            <CardHeader className="flex items-center justify-between">
-              <Typography type="h5" className="text-foreground">Supplies ({supplies.length})</Typography>
-              {canWrite && (
-                <Button size="sm" color="secondary" variant="flat" onPress={doSaveSupplies} isLoading={savingSupplies}>
-                  Save Supplies
+        <div data-testid="label-card">
+          <SectionCard
+            id="label"
+            title="Label"
+            actions={
+              <div className="flex flex-wrap items-center gap-2">
+                <Button size="sm" variant="flat" startContent={<RotateCw size={16} />} onPress={() => setTurn(nextTurn(turn))} data-testid="rotate-label" aria-label={`Rotate label preview, now ${TURN_LABEL[turn]}`}>
+                  Rotate
                 </Button>
-              )}
-            </CardHeader>
-            <Divider />
-            <CardBody className="gap-2">
-              <SupplyListEditor supplies={supplies} onChange={setSupplies} disabled={!canWrite} />
-            </CardBody>
-          </Card>
-        ) : (
-          <Card shadow="md" className="bg-content1">
-            <CardHeader>
-              <Typography type="h5" className="text-foreground">Contents ({contents.length})</Typography>
-            </CardHeader>
-            <Divider />
-            <CardBody className="gap-2">
-              {contents.length === 0 ? (
-                <Typography type="body-sm" className="py-6 text-center text-default-500">
-                  No items in this storage unit.
-                </Typography>
-              ) : (
-                contents.map((item) => (
-                  <div key={item.id} data-testid={`content-item-${item.id}`} className="flex items-center gap-3 rounded-lg border border-default-100 p-2">
-                    <Image
-                      src={item.images?.photo_url || getPlaceholderImage()}
-                      alt={item.short_name ?? item.id}
-                      width={44}
-                      height={44}
-                      radius="sm"
-                      className="h-11 w-11 object-cover"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <Typography type="body-sm" as="div" className="truncate text-foreground">{item.short_name ?? item.id}</Typography>
-                      <Typography type="body-xs" as="div" className="truncate text-default-500">{item.id}</Typography>
-                    </div>
-                    {canWrite && (
-                      <Button
-                        size="sm"
-                        variant="light"
-                        color="danger"
-                        isDisabled={removeItemsDisabled}
-                        data-testid={`remove-item-${item.id}`}
-                        onPress={() => setConfirm({ type: 'remove', itemId: item.id })}
-                      >
-                        Remove
-                      </Button>
-                    )}
-                  </div>
-                ))
-              )}
-            </CardBody>
-          </Card>
-        )}
+                <Button size="sm" color="primary" startContent={<Printer size={16} />} onPress={() => navigate('/storage/labels')} data-testid="open-print-sheet">
+                  Open label sheet
+                </Button>
+              </div>
+            }
+          >
+            <div className="flex flex-col gap-2 pt-2">
+              <div className="flex flex-wrap items-end gap-6">
+                {turn === 'wide' ? (
+                  <LabelPreview caption={TURN_LABEL.wide} w={LABEL_W_IN} h={LABEL_H_IN} scale={0.6}>
+                    <LabelTemplate unit={unit} contents={labelContents} inset={0.125} />
+                  </LabelPreview>
+                ) : (
+                  // Tall is laid out 4x6 then turned onto the 6x4 card; undo that turn here so it reads upright.
+                  <LabelPreview
+                    caption={TURN_LABEL[turn]}
+                    w={LABEL_H_IN}
+                    h={LABEL_W_IN}
+                    scale={0.6}
+                    transform={turn === 'tall-cw' ? `translateY(${LABEL_W_IN * 0.6}in) rotate(-90deg) scale(0.6)` : `translateX(${LABEL_H_IN * 0.6}in) rotate(90deg) scale(0.6)`}
+                  >
+                    <LabelTemplate unit={unit} contents={labelContents} inset={0.125} {...turnProps(turn)} />
+                  </LabelPreview>
+                )}
+                <LabelPreview caption="Lid (1.75×0.5)" w={LID_W_IN} h={LID_H_IN} scale={1.5}>
+                  <LidLabelTemplate unit={unit} inset={0} />
+                </LabelPreview>
+              </div>
+              <Typography type="body-xs" className="text-default-500">
+                Build and print label sheets from the Labels page.
+              </Typography>
+            </div>
+          </SectionCard>
+        </div>
       </div>
-
-      <Card shadow="md" className="mt-4 bg-content1" data-testid="label-card">
-        <CardHeader className="flex flex-wrap items-center justify-between gap-2">
-          <Typography type="h5" className="text-foreground">Label</Typography>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button size="sm" variant="flat" startContent={<RotateCw size={16} />} onPress={() => setTurn(nextTurn(turn))} data-testid="rotate-label" aria-label={`Rotate label preview, now ${TURN_LABEL[turn]}`}>
-              Rotate
-            </Button>
-            <Button size="sm" color="primary" variant="flat" startContent={<Printer size={16} />} onPress={() => navigate('/storage/labels')} data-testid="open-print-sheet">
-              Open label sheet
-            </Button>
-          </div>
-        </CardHeader>
-        <Divider />
-        <CardBody className="gap-2">
-          <div className="flex flex-wrap items-end gap-6">
-            {turn === 'wide' ? (
-              <LabelPreview caption={TURN_LABEL.wide} w={LABEL_W_IN} h={LABEL_H_IN} scale={0.6}>
-                <LabelTemplate unit={unit} contents={labelContents} inset={0.125} />
-              </LabelPreview>
-            ) : (
-              // Tall is laid out 4x6 then turned onto the 6x4 card; undo that turn here so it reads upright.
-              <LabelPreview
-                caption={TURN_LABEL[turn]}
-                w={LABEL_H_IN}
-                h={LABEL_W_IN}
-                scale={0.6}
-                transform={turn === 'tall-cw' ? `translateY(${LABEL_W_IN * 0.6}in) rotate(-90deg) scale(0.6)` : `translateX(${LABEL_H_IN * 0.6}in) rotate(90deg) scale(0.6)`}
-              >
-                <LabelTemplate unit={unit} contents={labelContents} inset={0.125} {...turnProps(turn)} />
-              </LabelPreview>
-            )}
-            <LabelPreview caption="Lid (1.75×0.5)" w={LID_W_IN} h={LID_H_IN} scale={1.5}>
-              <LidLabelTemplate unit={unit} inset={0} />
-            </LabelPreview>
-          </div>
-          <Typography type="body-xs" className="text-default-500">
-            Build and print label sheets from the Labels page.
-          </Typography>
-        </CardBody>
-      </Card>
 
       <ConfirmDialog
         isOpen={confirm === 'delete'}
