@@ -1,8 +1,9 @@
 // ItemsCards — grid of item cards (#332)
 import { Card, CardBody, CardFooter, Button, Chip } from '@heroui/react';
-import { Eye, Pencil, Trash2, Wrench, Sparkles, Lightbulb, Plug, Package, type LucideIcon } from 'lucide-react';
-import { EmptyState, useToast, Typography, ConfirmDialog, SpookyImage, SeasonChip, StatusChip, photoUrls, type ChipColor } from '@spookydecs/ui';
+import { Eye, Pencil, Trash2, Wrench, Package } from 'lucide-react';
+import { EmptyState, useToast, Typography, ConfirmDialog, SpookyImage, SeasonChip, StatusChip, photoUrls } from '@spookydecs/ui';
 import { type Item } from '../api/types';
+import { CLASS_ICONS, STATUS_CHIP_COLORS } from '../config/itemsConfig';
 import { useState } from 'react';
 
 interface Props {
@@ -13,22 +14,6 @@ interface Props {
   canWrite: boolean;
   canDelete: boolean;
 }
-
-const CLASS_ICONS: Record<string, LucideIcon> = {
-  Decoration: Sparkles,
-  Light: Lightbulb,
-  Accessory: Plug,
-};
-
-const STATUS_COLORS: Record<string, ChipColor> = {
-  Ready: 'success',
-  Packed: 'default',
-  Staged: 'warning',
-  PreDeployment: 'primary',
-  Deployed: 'primary',
-  TearDown: 'warning',
-  Retired: 'danger',
-};
 
 export function ItemsCards({ items, onView, onEdit, onDelete, canWrite, canDelete }: Props) {
   const toast = useToast();
@@ -85,7 +70,7 @@ export function ItemsCards({ items, onView, onEdit, onDelete, canWrite, canDelet
                     <Typography type="body-xs" as="div" className="truncate font-mono text-default-500">{item.id}</Typography>
                     <Typography type="body-xs" as="div" className="text-foreground-500">{item.class_type}</Typography>
                     <div className="flex flex-wrap gap-1 mt-1">
-                      <StatusChip value={item.status} colorMap={STATUS_COLORS} />
+                      <StatusChip value={item.status} colorMap={STATUS_CHIP_COLORS} />
                       <SeasonChip value={item.season} />
                       {item.operational_status === false && (
                         <Chip size="sm" variant="flat" color="danger">Non-Operational</Chip>
