@@ -1,16 +1,14 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Card, CardBody, CardHeader } from '@heroui/react';
-import { BarChart3, Package, Tag } from 'lucide-react';
+import { Card, CardBody, CardHeader, Progress } from '@heroui/react';
+import { Package, Box } from 'lucide-react';
 import { storageAPI, itemsAPI, type ItemRecord } from '../api/storageApi';
-import { Typography, Breadcrumbs, PageHeader, LoadingState, ErrorState } from '@spookydecs/ui';
+import { Typography, Breadcrumbs, PageHeader, LoadingState, ErrorState, SeasonChip } from '@spookydecs/ui';
 import type { StorageUnit } from '../config/storageConfig';
 import { isPackedOrStored } from '../lib/packState';
 
 function sd(item: ItemRecord): Record<string, unknown> {
   return (item.storage_data as Record<string, unknown>) ?? {};
 }
-
-const SEASON_ICON: Record<string, string> = { Halloween: '🎃', Christmas: '🎄', Shared: '🔧' };
 
 interface SeasonStat {
   storage: number;
@@ -79,11 +77,11 @@ export default function StatisticsPage() {
   return (
     <div>
       <Breadcrumbs crumbs={[{ label: 'Storage', to: '/' }, { label: 'Statistics' }]} />
-      <PageHeader title="Statistics" icon={<BarChart3 size={26} />} />
+      <PageHeader title="Statistics" subtitle="Storage units and items by season." />
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <BigStat icon={<Package size={36} />} value={stats.total_storage} label="Storage Units" sub={unpackedStorage > 0 ? `${unpackedStorage} unpacked` : 'All packed'} warn={unpackedStorage > 0} />
-        <BigStat icon={<Tag size={36} />} value={stats.total_items} label="Items" sub={unpackedItems > 0 ? `${unpackedItems} need packing` : 'All packed'} warn={unpackedItems > 0} />
+        <BigStat icon={<Package size={24} />} value={stats.total_storage} label="Storage Units" sub={unpackedStorage > 0 ? `${unpackedStorage} unpacked` : 'All packed'} warn={unpackedStorage > 0} />
+        <BigStat icon={<Box size={24} />} value={stats.total_items} label="Items" sub={unpackedItems > 0 ? `${unpackedItems} need packing` : 'All packed'} warn={unpackedItems > 0} />
       </div>
 
       {Object.keys(stats.by_season).length > 0 && (
@@ -92,16 +90,28 @@ export default function StatisticsPage() {
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             {Object.entries(stats.by_season).map(([season, data]) => {
               const unpacked = data.items - data.packed_items;
+              const pct = data.items > 0 ? Math.round((data.packed_items / data.items) * 100) : 0;
               return (
                 <Card key={season} shadow="md" className="bg-content1">
-                  <CardHeader className="flex items-center gap-2">
-                    <span>{SEASON_ICON[season] ?? '📦'}</span>
-                    <Typography type="h6" className="text-foreground">{season}</Typography>
+                  <CardHeader className="flex items-center justify-between gap-2">
+                    <SeasonChip value={season} />
+                    <Typography type="body-xs" as="span" className="text-default-500">{data.storage} units</Typography>
                   </CardHeader>
-                  <CardBody className="pt-0 text-default-500">
-                    <Typography type="body-sm" as="div">{data.storage} storage units</Typography>
-                    <Typography type="body-sm" as="div">{data.packed_items} / {data.items} items packed</Typography>
-                    {unpacked > 0 && <Typography type="body-sm" as="div" className="text-warning">{unpacked} unpacked</Typography>}
+                  <CardBody className="gap-2 pt-0">
+                    <div>
+                      <Typography type="h3" as="span" className="text-foreground">{data.packed_items}</Typography>
+                      <Typography type="body-sm" as="span" className="text-default-500"> / {data.items}</Typography>
+                      <Typography type="body-xs" as="div" className="text-default-500">items packed</Typography>
+                    </div>
+                    <Progress
+                      aria-label={`${season} items packed`}
+                      size="sm"
+                      value={pct}
+                      color={unpacked === 0 ? 'success' : 'primary'}
+                    />
+                    <Typography type="body-xs" as="div" className={unpacked > 0 ? 'text-warning' : 'text-default-500'}>
+                      {unpacked > 0 ? `${unpacked} unpacked` : 'All packed'}
+                    </Typography>
                   </CardBody>
                 </Card>
               );
@@ -117,7 +127,7 @@ function BigStat({ icon, value, label, sub, warn }: { icon: ReactNode; value: nu
   return (
     <Card shadow="md" className={`bg-content1 ${warn ? 'ring-1 ring-warning/40' : ''}`}>
       <CardBody className="flex flex-row items-center gap-4">
-        <span className="text-secondary">{icon}</span>
+        <span className="grid h-12 w-12 flex-none place-items-center rounded-medium bg-primary/15 text-primary">{icon}</span>
         <div>
           <Typography type="h2" as="div" className="text-foreground">{value.toLocaleString()}</Typography>
           <Typography type="body" as="div" className="text-default-500">{label}</Typography>

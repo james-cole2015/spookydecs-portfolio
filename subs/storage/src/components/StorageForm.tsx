@@ -45,16 +45,20 @@ export function StorageForm({
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
       {fields.map((field: FormField) => {
         const value = data[field.name] ?? '';
         const error = errors[field.name];
+
+        const wide = field.type === 'textarea' || field.name === 'short_name' ? 'sm:col-span-2' : undefined;
 
         if (field.type === 'select') {
           const options = getFieldOptions(field.options ?? '');
           return (
             <Select
               key={field.name}
+              variant="bordered"
+              className={wide}
               label={field.label}
               isRequired={field.required}
               description={field.helpText}
@@ -74,6 +78,8 @@ export function StorageForm({
           return (
             <Select
               key={field.name}
+              variant="bordered"
+              className={wide}
               label={field.label}
               isRequired={field.required}
               description={season ? field.helpText : 'Select a season first'}
@@ -94,6 +100,8 @@ export function StorageForm({
           return (
             <Textarea
               key={field.name}
+              variant="bordered"
+              className={wide}
               label={field.label}
               isRequired={field.required}
               placeholder={field.placeholder}
@@ -109,6 +117,8 @@ export function StorageForm({
         return (
           <Input
             key={field.name}
+            variant="bordered"
+            className={wide}
             label={field.label}
             isRequired={field.required}
             placeholder={field.placeholder}

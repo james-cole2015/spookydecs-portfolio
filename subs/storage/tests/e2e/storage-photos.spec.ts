@@ -57,6 +57,7 @@ test('storage photos: upload (max 2) → back-link → set primary → deleting 
   await test.step('Delete the unit — photo records and every S3 object (incl. generated thumbnails) go with it', async () => {
     const photos = await listPhotos();
     expect(photos.length).toBe(2);
+    await page.getByTestId('unit-actions-menu').click();
     await page.getByTestId('delete-btn').click();
     await page.getByTestId('confirm-delete').click();
     await page.waitForURL('**/storage');

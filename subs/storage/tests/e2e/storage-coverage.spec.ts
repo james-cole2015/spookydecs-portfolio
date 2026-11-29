@@ -114,6 +114,7 @@ test('storage coverage: pack → Item.Packed event → views → edit → Stored
   });
 
   await test.step('Delete the empty tote', async () => {
+    await page.getByTestId('unit-actions-menu').click();
     await page.getByTestId('delete-btn').click();
     await page.getByTestId('confirm-delete').click();
     await page.waitForURL('**/storage');
@@ -180,6 +181,7 @@ test('storage coverage: supply tote — add supplies, delete is blocked while it
   });
 
   await test.step('Delete is blocked while supplies remain; removing them allows it', async () => {
+    await page.getByTestId('unit-actions-menu').click();
     await page.getByTestId('delete-btn').click();
     await page.getByTestId('confirm-delete').click();
     await expect(page.getByText(/Cannot delete a supply tote with supplies/)).toBeVisible();
@@ -188,6 +190,7 @@ test('storage coverage: supply tote — add supplies, delete is blocked while it
     await page.getByRole('button', { name: 'Remove supply' }).click();
     await page.getByRole('button', { name: 'Save Supplies' }).click();
     await page.waitForTimeout(500);
+    await page.getByTestId('unit-actions-menu').click();
     await page.getByTestId('delete-btn').click();
     await page.getByTestId('confirm-delete').click();
     await page.waitForURL('**/storage');
