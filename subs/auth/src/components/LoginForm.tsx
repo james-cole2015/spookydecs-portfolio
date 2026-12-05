@@ -61,6 +61,7 @@ export function LoginForm() {
           autoComplete="username"
           variant="bordered"
           radius="md"
+          classNames={{ input: 'text-base' }}
           value={username}
           onValueChange={setUsername}
           isInvalid={uMissing}
@@ -75,6 +76,7 @@ export function LoginForm() {
           autoComplete="current-password"
           variant="bordered"
           radius="md"
+          classNames={{ input: 'text-base' }}
           value={password}
           onValueChange={setPassword}
           isInvalid={pMissing}
