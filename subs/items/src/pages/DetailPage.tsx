@@ -393,7 +393,7 @@ export default function DetailPage() {
                       Upload Photo
                     </DropdownItem>
                   ) : null}
-                  {canWrite && item.status !== 'Retired' ? (
+                  {canAdmin && item.status !== 'Retired' ? (
                     <DropdownItem key="retire" startContent={<Archive size={14} />} color="danger" className="text-danger" onPress={() => setShowRetire(true)}>
                       Retire Item
                     </DropdownItem>
