@@ -97,7 +97,8 @@ test('storage coverage: pack → Item.Packed event → views → edit → Stored
     await page.getByTestId('mark-stored-btn').click();
     await page.getByTestId('confirm-mark-stored').click();
     await expect(page.getByText('Stored', { exact: true })).toBeVisible();
-    await expect(page.getByTestId(`remove-item-${item.id}`)).toHaveCount(0);
+    // Stored locks contents by disabling Remove (not hiding it) — sub_docs/storage.md, #634.
+    await expect(page.getByTestId(`remove-item-${item.id}`)).toBeDisabled();
     await page.getByTestId('mark-packed-btn').click();
     await page.getByTestId('confirm-mark-packed').click();
     await expect(page.getByText('Packed', { exact: true })).toBeVisible();

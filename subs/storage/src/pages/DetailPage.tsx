@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Button, Card, CardBody, Chip, Image, Pagination, Dropdown, DropdownTrigger, DropdownMenu, DropdownItem } from '@heroui/react';
 import { PackageCheck, Pencil, Printer, RotateCw, Trash2, Warehouse, MoreVertical, Plus, X, Package } from 'lucide-react';
@@ -82,11 +82,19 @@ export default function DetailPage() {
   const canWrite = hasMinRole('builder');
   const canDelete = hasMinRole('admin');
 
+  // Only the newest load may write state. StrictMode double-invokes the mount effect (and actions
+  // re-call load()); without this a slower, older response lands after the user starts editing and
+  // resets `supplies` to the stored list, so the next Save PUTs [] and wipes the entries (#832).
+  const loadSeq = useRef(0);
+
   async function load() {
+    const seq = ++loadSeq.current;
+    const isStale = () => seq !== loadSeq.current;
     setLoading(true);
     setError(null);
     try {
       const data = await storageAPI.getById(id);
+      if (isStale()) return;
       if (!data) throw new Error('Storage unit not found');
 
       const headerPhotoId =
@@ -115,13 +123,14 @@ export default function DetailPage() {
         });
       }
 
+      if (isStale()) return;
       setUnit(data);
       setContents(enriched);
       setSupplies(data.supplies ?? []);
     } catch (e: any) {
-      setError(e?.message ?? 'Failed to load storage unit');
+      if (!isStale()) setError(e?.message ?? 'Failed to load storage unit');
     } finally {
-      setLoading(false);
+      if (!isStale()) setLoading(false);
     }
   }
 
