@@ -18,8 +18,8 @@ export default defineConfig(({ mode }) => {
   // Load from the repo root (.env.local lives there), falling back to the sub dir.
   const env = { ...loadEnv(mode, process.cwd(), ''), ...loadEnv(mode, repoRoot, '') };
 
-  const AUTH_URL = 'https://miinu7boec.execute-api.us-east-2.amazonaws.com/dev/auth';
-  const DEV_API = 'https://miinu7boec.execute-api.us-east-2.amazonaws.com/dev';
+  const AUTH_URL = 'https://is7zzkvz4f.execute-api.us-east-2.amazonaws.com/dev/auth';
+  const DEV_API = 'https://is7zzkvz4f.execute-api.us-east-2.amazonaws.com/dev';
   const tokenStore: { token: string | null; refreshTimer: ReturnType<typeof setTimeout> | null } = {
     token: env.COGNITO_TOKEN || null,
     refreshTimer: null,

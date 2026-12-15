@@ -14,7 +14,7 @@ npm run test:e2e:storage
 
 Needs `COGNITO_USERNAME`/`COGNITO_PASSWORD` in the repo-root `.env.local` (already there
 for local dev — see `subs/storage/vite.config.ts`), and network access to the dev API
-(`miinu7boec.execute-api.us-east-2.amazonaws.com/dev`) for both the fixture cleanup and
+(`is7zzkvz4f.execute-api.us-east-2.amazonaws.com/dev`, the dedicated dev API since #810,) for both the fixture cleanup and
 the item lookup.
 
 No manual cookie paste, no UI login form driven — `global-setup.ts` logs into Cognito

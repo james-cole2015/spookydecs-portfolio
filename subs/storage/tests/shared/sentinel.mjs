@@ -18,6 +18,9 @@
 import { sweepItemsAndIdeas } from '../../../_e2e/shared/entities.mjs';
 
 export const API_HOST = 'https://miinu7boec.execute-api.us-east-2.amazonaws.com';
+// The dev stage lives on its own API (sd_*_dev functions, #810); prod and demo stay on API_HOST.
+export const DEV_API_BASE = 'https://is7zzkvz4f.execute-api.us-east-2.amazonaws.com/dev';
+export const apiBaseFor = (stage) => (stage === 'dev' ? DEV_API_BASE : `${API_HOST}/${stage}`);
 // Must satisfy the storage sub's short_name validation pattern (letters, digits,
 // spaces, hyphen, underscore, parens only — see STORAGE_CONFIG.VALIDATION in
 // subs/storage/src/config/storageConfig.ts), so no brackets or colons.
@@ -25,7 +28,7 @@ export const SENTINEL_MARKER = 'E2E SENTINEL - safe to delete';
 
 /** Minimal REST client bound to a token + stage — mirrors deployments' sentinel.mjs `api()`. */
 export function makeApiClient({ token, stage = 'dev' }) {
-  const base = `${API_HOST}/${stage}`;
+  const base = apiBaseFor(stage);
   return async function api(method, path, body) {
     const res = await fetch(`${base}${path}`, {
       method,
