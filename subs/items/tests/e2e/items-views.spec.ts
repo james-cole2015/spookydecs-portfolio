@@ -80,8 +80,10 @@ test('items views: list search + filters, landing, and the item detail page with
 
     await page.goto(`/${encodeURIComponent(light.id)}`);
     for (const [label, value] of [['Color', 'Orange'], ['Bulb Type', 'LED'], ['Length', '25 ft']]) {
-      await expect(page.getByText(`${label}:`, { exact: true }).first(), label).toBeVisible();
-      await expect(page.getByText(value, { exact: true }).first(), value).toBeVisible();
+      // Overview renders a <dl> (#743): label in <dt>, stored value in the following <dd> (no trailing colon).
+      const term = page.getByRole('term').filter({ hasText: new RegExp(`^${label}$`) }).first();
+      await expect(term, label).toBeVisible();
+      await expect(term.locator('xpath=following-sibling::*[1]'), `${label} value`).toHaveText(value);
     }
   });
 
