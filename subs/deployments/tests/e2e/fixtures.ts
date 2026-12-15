@@ -43,7 +43,7 @@ type DeploymentFixture = {
  * afterward — including when the test throws, since Playwright always runs fixture
  * teardown.
  */
-export const test = base.extend<{}, { deployment: DeploymentFixture }>({
+export const test = base.extend<{ deployment: DeploymentFixture }>({
   deployment: [
     async ({}, use) => {
       const fileEnv = loadEnvLocal();
@@ -77,7 +77,10 @@ export const test = base.extend<{}, { deployment: DeploymentFixture }>({
       const deleted = await deleteSentinel(api, deploymentId, STAGE);
       console.log(`[e2e cleanup] sentinel ${deploymentId}: ${deleted ? 'deleted' : 'DELETE FAILED'}`);
     },
-    { scope: 'worker' },
+    // Per-test, not per-worker (#833): specs share one sentinel id (DEP-<season>-2030), so a
+    // worker-scoped fixture left complete-gate's sentinel in place for the lifecycle spec, whose
+    // /builder then redirected to the existing deployment and never showed the Season select.
+    { scope: 'test' },
   ],
 });
 
