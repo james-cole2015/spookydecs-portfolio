@@ -215,7 +215,7 @@ export function AcquisitionPurchaseWizard({
   // Item body mapping — mirrors BuildCompleteWizard.buildItemBody, minus build_data
   // (a purchase isn't a build) and plus the purchase provenance / vendor fields the
   // items builder.py reads (cost → vendor_metadata.cost, vendor_store, manufacturer).
-  function buildItemBody(name: string, perCost: number): Record<string, unknown> {
+  function buildItemBody(name: string, perCost: number, perValue?: number): Record<string, unknown> {
     const itemBody: Record<string, unknown> = {
       short_name: name,
       class: cls,
@@ -225,6 +225,8 @@ export function AcquisitionPurchaseWizard({
       general_notes: generalNotes.trim(),
       date_acquired: String(new Date().getFullYear()),
       cost: String(perCost),
+      // #824: gifts cost nothing but carry an estimated value.
+      ...(perValue !== undefined ? { value: String(perValue) } : {}),
       vendor_store: retailer.trim(),
       manufacturer: manufacturer.trim(),
       acquisition_data: { related_acquisition_id: acquisition.acquisition_id },
@@ -292,10 +294,12 @@ export function AcquisitionPurchaseWizard({
     //    failure reports exactly which items exist (no rollback).
     const created: string[] = [];
     const name = shortName.trim();
-    const per = splitEvenly(total, n);
+    // #824: for a gift the entered amount is the estimated VALUE; cost stays 0.
+    const per = splitEvenly(isGift ? 0 : total, n);
+    const perValue = isGift ? splitEvenly(total, n) : null;
     try {
       for (let i = 0; i < n; i++) {
-        const res = await createItem(buildItemBody(name, per[i]));
+        const res = await createItem(buildItemBody(name, per[i], perValue ? perValue[i] : undefined));
         const itemId = res?.confirmation?.id || res?.preview?.id || res?.id;
         if (!itemId) throw new Error(`Item ${i + 1} of ${n} created but no ID returned`);
         created.push(itemId);
@@ -312,7 +316,8 @@ export function AcquisitionPurchaseWizard({
         status: 'Purchased',
         item_id: created[0],
         item_ids: created,
-        total_cost: String(total),
+        total_cost: String(isGift ? 0 : total),
+        ...(isGift ? { value: String(total) } : {}),
         quantity: n,
         vendor: retailer.trim(),
         manufacturer: manufacturer.trim(),
@@ -513,7 +518,7 @@ export function AcquisitionPurchaseWizard({
                   type="number"
                   min="0"
                   step="0.01"
-                  label="Price ($)"
+                  label={isGift ? 'Estimated value ($)' : 'Price ($)'}
                   placeholder="0.00"
                   description={n !== null && n > 1 ? 'Total across all units' : undefined}
                   value={price}
