@@ -98,6 +98,12 @@ export interface PhotoUploadOptions {
    * `uploadFiles`, whose caller supplies the files directly.
    */
   maxPhotos?: number;
+  /**
+   * Let the `openWithEditor` picker also take PDFs (receipt contexts). They are
+   * rasterized to JPEG by `normalizeUploadFiles` before the editor/upload (#856).
+   * Default false — photo pickers stay image-only.
+   */
+  acceptPdf?: boolean;
 }
 
 /** Minimal structural type for the CDN `<photo-upload-service>` custom element. */
@@ -177,7 +183,7 @@ export function usePhotoUpload(): UsePhotoUpload {
     async (opts: PhotoUploadOptions): Promise<UploadedPhoto[]> => {
       // Validate the ids before the picker/editor, not after the user has cropped photos.
       buildMetadata(opts);
-      const picked = await pickFiles(opts.maxPhotos);
+      const picked = await pickFiles(opts.maxPhotos, opts.acceptPdf);
       if (picked.length === 0) return [];
       // Convert before editing — the browser can't decode HEIC to canvas, so the
       // crop/rotate editor needs a JPEG to work with.
