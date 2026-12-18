@@ -18,9 +18,9 @@ import {
   SelectItem,
 } from '@heroui/react';
 import { usePhotoUpload, useToast } from '@spookydecs/ui';
-import { createIdeaCost } from '../api/ideasApi';
+import { createIdeaCost, updateReceiptImage } from '../api/ideasApi';
 import { COST_TYPES, COST_CATEGORIES, type Idea } from '../config/ideasConfig';
-import { receiptDataFrom } from '../lib/receiptData';
+import { receiptDataFrom, type ReceiptData } from '../lib/receiptData';
 
 const todayIso = () => new Date().toISOString().slice(0, 10);
 
@@ -96,7 +96,7 @@ export function CostLogModal({
     }
 
     try {
-      await createIdeaCost(idea.id, {
+      const created = await createIdeaCost(idea.id, {
         item_name: itemName.trim(),
         cost_type: costType,
         category,
@@ -108,6 +108,10 @@ export function CostLogModal({
         ...(notes.trim() && { notes: notes.trim() }),
         ...receiptPayload,
       });
+      // #855: finalize the receipt (move pending -> processed, link cost_ids, refresh the
+      // cost's receipt_data URL). Best-effort — the cost is already saved.
+      const imageId = (receiptPayload.receipt_data as ReceiptData | undefined)?.image_id;
+      if (imageId && created?.cost_id) await updateReceiptImage(imageId, [created.cost_id]);
       toast.showSuccess('Cost record saved');
       reset();
       onClose();

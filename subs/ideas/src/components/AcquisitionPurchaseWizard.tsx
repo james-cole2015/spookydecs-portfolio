@@ -34,7 +34,7 @@ import {
 } from '@heroui/react';
 import { Wand2 } from 'lucide-react';
 import { usePhotoUpload } from '@spookydecs/ui';
-import { createItem } from '../api/ideasApi';
+import { createItem, updateReceiptImage } from '../api/ideasApi';
 import { updateAcquisition } from '../api/acquisitionsApi';
 import {
   CLASS_TYPES,
@@ -44,7 +44,7 @@ import {
 } from '../config/acquisitionsConfig';
 import { PACK_MODE_OPTIONS, STORAGE_LOCATIONS, packModeToStorageFlags } from '../config/packMode';
 import { formatDate } from '../lib/format';
-import { receiptDataFrom } from '../lib/receiptData';
+import { receiptDataFrom, type ReceiptData } from '../lib/receiptData';
 
 const todayIso = () => new Date().toISOString().slice(0, 10);
 
@@ -305,6 +305,22 @@ export function AcquisitionPurchaseWizard({
         if (!itemId) throw new Error(`Item ${i + 1} of ${n} created but no ID returned`);
         created.push(itemId);
         setCreatedItemIds([...created]);
+      }
+
+      // 2b) #855: finalize the receipt image against the cost the purchase consumer will
+      //     create (deterministic id acq-buy-<acquisition_id>). Done BEFORE the PUT because
+      //     the consumer writes the cost asynchronously and the finalize step moves the
+      //     file (new URL) — so carry the moved URL/key in receipt_data. Best-effort: on
+      //     failure the original (pending) receipt_data is sent unchanged.
+      const rd = receiptPayload.receipt_data as ReceiptData | undefined;
+      if (rd?.image_id) {
+        const fin = await updateReceiptImage(rd.image_id, [`acq-buy-${acquisition.acquisition_id}`]);
+        if (fin?.cloudfront_url) {
+          receiptPayload = {
+            ...receiptPayload,
+            receipt_data: { ...rd, cloudfront_url: fin.cloudfront_url, s3_key: fin.new_s3_key || rd.s3_key },
+          };
+        }
       }
 
       // 3) One PUT to flip the acquisition to Purchased + carry the event fields the
