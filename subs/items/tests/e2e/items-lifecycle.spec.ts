@@ -85,7 +85,8 @@ test('items lifecycle: Single-packed requires a location and auto-creates a Self
     await expect.poll(async () => {
       const res = await api('GET', '/storage');
       const units: any[] = res.data?.storage_units || res.body?.storage_units || [];
-      selfId = units.find((u) => u.class_type === 'Self' && (u.contents || []).includes(id))?.id || '';
+      // The unit is created Empty with the item in assigned_item_id (#701), so contents alone never shows it.
+      selfId = units.find((u) => u.class_type === 'Self' && (u.assigned_item_id === id || (u.contents || []).includes(id)))?.id || '';
       return !!selfId;
     }, { timeout: 30_000, intervals: [1000, 2000, 3000] }).toBe(true);
   });
