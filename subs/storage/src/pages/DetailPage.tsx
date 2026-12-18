@@ -3,7 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { Button, Card, CardBody, Chip, Image, Pagination, Dropdown, DropdownTrigger, DropdownMenu, DropdownItem } from '@heroui/react';
 import { PackageCheck, Pencil, Printer, RotateCw, Trash2, Warehouse, MoreVertical, Plus, X, Package } from 'lucide-react';
 import { storageAPI, photosAPI } from '../api/storageApi';
-import { getPlaceholderImage, STORAGE_STATUS_COLORS, type StorageUnit, type SupplyEntry } from '../config/storageConfig';
+import { getPlaceholderImage, ITEM_STATUS_COLORS, STORAGE_STATUS_COLORS, type StorageUnit, type SupplyEntry } from '../config/storageConfig';
 import { SupplyListEditor } from '../components/SupplyListEditor';
 import { LabelTemplate, LABEL_H_IN, LABEL_W_IN } from '../components/LabelTemplate';
 import { nextTurn, turnProps, TURN_LABEL, type LabelTurn } from '../lib/labelTurn';
@@ -32,6 +32,7 @@ interface ContentItem {
   id: string;
   short_name?: string;
   season?: string;
+  status?: string;
   images?: { primary_photo_id?: string; photo_url?: string | null };
   [key: string]: unknown;
 }
@@ -147,7 +148,7 @@ export default function DetailPage() {
         setConfirm(null);
         return;
       }
-    } else if ((unit.contents_count ?? 0) > 0) {
+    } else if (((unit.contents as unknown[] | undefined) ?? []).length > 0) {
       toast.showError('Cannot delete a storage unit with contents. Remove all items first.');
       setConfirm(null);
       return;
@@ -244,6 +245,11 @@ export default function DetailPage() {
   // Packed — status for those is deployment-adjacent and isn't recomputed on removal (#634).
   const removeItemsDisabled = status === 'Stored' || status === 'Staged';
 
+  // A Self unit always lists its assigned item (the item's status says where it is), even while the
+  // unit itself is Empty, so the item is shown regardless of unit status and can't be removed (#778).
+  const isSelf = unit.class_type === 'Self';
+  const assignedItem = isSelf ? contents[0] : undefined;
+
   const countText = unit.is_supply_tote
     ? `${supplies.length} supplies`
     : `${contents.length} item${contents.length === 1 ? '' : 's'} inside`;
@@ -293,6 +299,14 @@ export default function DetailPage() {
               {unit.size && <Chip size="sm" variant="bordered">{String(unit.size)}</Chip>}
             </div>
             <WhereLine className="mt-3">{`${whereText} · ${countText}`}</WhereLine>
+            {assignedItem && (
+              <div className="mt-2 flex flex-wrap items-center gap-2" data-testid="assigned-item">
+                <Typography type="body-xs" as="span" className="text-default-500">Assigned item</Typography>
+                <Typography type="body-sm" as="span" className="font-medium text-foreground">{assignedItem.short_name ?? assignedItem.id}</Typography>
+                <Typography type="body-xs" as="span" className="font-mono text-default-500">{assignedItem.id}</Typography>
+                {assignedItem.status && <StatusChip value={assignedItem.status} colorMap={ITEM_STATUS_COLORS} />}
+              </div>
+            )}
             {unit.general_notes ? (
               <Typography type="body-sm" className="mt-2 text-default-500">{String(unit.general_notes)}</Typography>
             ) : null}
@@ -347,7 +361,7 @@ export default function DetailPage() {
           <SectionCard
             id="contents"
             title={`Contents (${contents.length})`}
-            actions={canWrite && !removeItemsDisabled ? (
+            actions={canWrite && !removeItemsDisabled && !isSelf ? (
               <Button size="sm" variant="flat" startContent={<Plus size={14} />} onPress={() => navigate(`/storage/pack/${unit.id}`)}>
                 Add items
               </Button>
@@ -373,7 +387,8 @@ export default function DetailPage() {
                       <Typography type="body-sm" as="div" className="truncate font-medium text-foreground">{item.short_name ?? item.id}</Typography>
                       <Typography type="body-xs" as="div" className="truncate font-mono text-default-500">{item.id}</Typography>
                     </div>
-                    {canWrite && (
+                    {item.status && <StatusChip value={item.status} colorMap={ITEM_STATUS_COLORS} />}
+                    {canWrite && !isSelf && (
                       <Button
                         isIconOnly
                         size="sm"
