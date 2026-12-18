@@ -142,6 +142,25 @@ export async function createIdeaCost(ideaId: string, body: Record<string, unknow
   return await handleResponse(response);
 }
 
+// POST finalize a receipt image after a cost links to it (#855). Finance's handler
+// moves the file pending -> processed, appends cost_ids to the image record and
+// rewrites receipt_data on any cost that already exists. Returns the response
+// (new_s3_key / cloudfront_url) or null on failure (best-effort, never throws).
+export async function updateReceiptImage(imageId: string, costIds: string[]): Promise<any | null> {
+  try {
+    const base = await getApiBase();
+    const response = await fetch(`${base}/finance/images/update`, {
+      method: 'POST',
+      headers: auth().buildHeaders(),
+      body: JSON.stringify({ image_id: imageId, cost_ids: costIds }),
+    });
+    return await handleResponse(response);
+  } catch (err) {
+    console.error('[855] Receipt image finalize failed:', err);
+    return null;
+  }
+}
+
 // POST create an item record in the items table
 export async function createItem(body: Record<string, unknown>): Promise<any> {
   const base = await getApiBase();
