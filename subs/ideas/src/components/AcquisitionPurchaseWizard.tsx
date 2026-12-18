@@ -44,6 +44,7 @@ import {
 } from '../config/acquisitionsConfig';
 import { PACK_MODE_OPTIONS, STORAGE_LOCATIONS, packModeToStorageFlags } from '../config/packMode';
 import { formatDate } from '../lib/format';
+import { receiptDataFrom } from '../lib/receiptData';
 
 const todayIso = () => new Date().toISOString().slice(0, 10);
 
@@ -280,7 +281,7 @@ export function AcquisitionPurchaseWizard({
         receiptPayload = {
           no_receipt: false,
           is_gift: false,
-          receipt_data: { url: uploaded?.cloudfront_url },
+          receipt_data: receiptDataFrom(uploaded, receipt),
         };
       } catch (err) {
         setError('Receipt upload failed: ' + (err as Error).message);
