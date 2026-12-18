@@ -53,4 +53,14 @@ describe('normalizeUploadFiles (PDF)', () => {
       /Could not read PDF "bad.pdf"/,
     );
   });
+
+  it('surfaces a notice when the rasterizer reports truncation', async () => {
+    rasterize.mockImplementation(async (f: File, o: { onTruncated?: (t: number, m: number) => void }) => {
+      o.onTruncated?.(6, 4);
+      return new File(['j'], f.name.replace(/\.pdf$/i, '.jpg'), { type: 'image/jpeg' });
+    });
+    const notices: string[] = [];
+    await normalizeUploadFiles([file('long.pdf', 'application/pdf')], { onNotice: (m) => notices.push(m) });
+    expect(notices).toEqual(['"long.pdf" has 6 pages; only the first 4 were attached.']);
+  });
 });

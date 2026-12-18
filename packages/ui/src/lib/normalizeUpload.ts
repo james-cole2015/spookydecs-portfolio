@@ -49,10 +49,13 @@ export function isPdfFile(file: File): boolean {
 }
 
 /** Rasterize one PDF to a stitched JPEG File (pdf.js lazy-loaded; see rasterizePdf.ts). */
-async function convertPdfToJpeg(file: File): Promise<File> {
+async function convertPdfToJpeg(file: File, onNotice?: (message: string) => void): Promise<File> {
   try {
     const { rasterizePdfToImage } = await import('./rasterizePdf');
-    return await rasterizePdfToImage(file);
+    return await rasterizePdfToImage(file, {
+      onTruncated: (total, max) =>
+        onNotice?.(`"${file.name}" has ${total} pages; only the first ${max} were attached.`),
+    });
   } catch (err) {
     console.error('PDF conversion failed', err);
     throw new Error(`Could not read PDF "${file.name}". Try a different file or export it as an image.`);
@@ -79,6 +82,11 @@ async function convertHeicToJpeg(file: File): Promise<File> {
   return new File([blob], name, { type: 'image/jpeg', lastModified: file.lastModified });
 }
 
+export interface NormalizeUploadOptions {
+  /** Non-fatal user notice (e.g. a PDF truncated to its first pages). */
+  onNotice?: (message: string) => void;
+}
+
 /**
  * Pass every file through, converting HEIC/HEIF and PDF to JPEG (#856: the one
  * shared PDF policy — pickers decide whether PDFs are offered) and leaving everything
@@ -86,14 +94,17 @@ async function convertHeicToJpeg(file: File): Promise<File> {
  * on both the editor path and the direct upload path (a file that already went
  * through the editor is a JPEG and short-circuits).
  */
-export async function normalizeUploadFiles(files: File[] | FileList): Promise<File[]> {
+export async function normalizeUploadFiles(
+  files: File[] | FileList,
+  opts: NormalizeUploadOptions = {},
+): Promise<File[]> {
   const list = Array.from(files ?? []);
   if (list.length === 0) return [];
   if (!list.some((f) => isHeicFile(f) || isPdfFile(f))) return list;
   return Promise.all(
     list.map((f) => {
       if (isHeicFile(f)) return convertHeicToJpeg(f);
-      if (isPdfFile(f)) return convertPdfToJpeg(f);
+      if (isPdfFile(f)) return convertPdfToJpeg(f, opts.onNotice);
       return f;
     }),
   );

@@ -34,6 +34,7 @@
 import { createElement, Fragment, useCallback, useMemo, type ReactElement } from 'react';
 import { useImageEditor } from './useImageEditor';
 import { useFilePicker } from './useFilePicker';
+import { useToast } from './useToast';
 import { normalizeUploadFiles } from '../lib/normalizeUpload';
 import { assertUploadIds } from '../lib/uploadIdGuard';
 
@@ -137,6 +138,7 @@ export interface UsePhotoUpload {
 export function usePhotoUpload(): UsePhotoUpload {
   const { editFiles, editor: editorModal } = useImageEditor();
   const { pickFiles, picker } = useFilePicker();
+  const toast = useToast();
 
   /** Build the metadata object every entry point shares. */
   const buildMetadata = useCallback((opts: PhotoUploadOptions): Record<string, unknown> => {
@@ -166,7 +168,7 @@ export function usePhotoUpload(): UsePhotoUpload {
       if (!files || (files as File[]).length === 0) return [];
       // HEIC → JPEG before the CDN service's MIME allowlist sees it (#533). No-op
       // for the editor path, whose files are already re-encoded JPEGs.
-      const normalized = await normalizeUploadFiles(files);
+      const normalized = await normalizeUploadFiles(files, { onNotice: toast.showWarning });
       const service = document.createElement('photo-upload-service') as PhotoUploadServiceElement;
       try {
         const result = await service.upload(normalized, buildMetadata(opts));
@@ -176,7 +178,7 @@ export function usePhotoUpload(): UsePhotoUpload {
         service.remove();
       }
     },
-    [buildMetadata],
+    [buildMetadata, toast],
   );
 
   const openWithEditor = useCallback(
@@ -187,11 +189,11 @@ export function usePhotoUpload(): UsePhotoUpload {
       if (picked.length === 0) return [];
       // Convert before editing — the browser can't decode HEIC to canvas, so the
       // crop/rotate editor needs a JPEG to work with.
-      const normalized = await normalizeUploadFiles(picked);
+      const normalized = await normalizeUploadFiles(picked, { onNotice: toast.showWarning });
       const edited = await editFiles(normalized);
       return uploadFiles(edited, opts);
     },
-    [buildMetadata, pickFiles, editFiles, uploadFiles],
+    [buildMetadata, pickFiles, editFiles, uploadFiles, toast],
   );
 
   // One element mounts both the dropzone and the per-file editor modal.

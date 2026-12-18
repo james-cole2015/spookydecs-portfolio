@@ -33,18 +33,21 @@ export interface RasterizePdfOptions {
   scale?: number;
   /** JPEG quality 0–1. Default 0.92. */
   quality?: number;
+  /** Called when the PDF has more pages than `maxPages` and the rest were dropped (#856). */
+  onTruncated?: (totalPages: number, maxPages: number) => void;
 }
 
 export async function rasterizePdfToImage(
   pdfFile: File,
   options: RasterizePdfOptions = {},
 ): Promise<File> {
-  const { maxPages = DEFAULT_MAX_PAGES, scale = DEFAULT_SCALE, quality = DEFAULT_QUALITY } = options;
+  const { maxPages = DEFAULT_MAX_PAGES, scale = DEFAULT_SCALE, quality = DEFAULT_QUALITY, onTruncated } = options;
   const pdfjsLib = await loadPdfjs();
   const buffer = await pdfFile.arrayBuffer();
   const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(buffer) }).promise;
   const pageCount = Math.min(pdf.numPages, maxPages);
   if (pdf.numPages > maxPages) {
+    onTruncated?.(pdf.numPages, maxPages);
     console.warn(`PDF has ${pdf.numPages} pages — only the first ${maxPages} were processed.`);
   }
 
