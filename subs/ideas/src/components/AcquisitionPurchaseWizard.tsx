@@ -568,10 +568,10 @@ export function AcquisitionPurchaseWizard({
               </Checkbox>
               {!isGift && (
                 <div className="flex flex-col gap-1">
-                  <label className="text-small text-default-600">Receipt (optional)</label>
+                  <label className="text-small text-default-600">Receipt (optional, image or PDF)</label>
                   <input
                     type="file"
-                    accept="image/*"
+                    accept="image/*,application/pdf"
                     onChange={(e) => setReceipt(e.target.files?.[0] || null)}
                     className="text-small text-default-500 file:mr-3 file:rounded-medium file:border-0 file:bg-default-100 file:px-3 file:py-1.5 file:text-small file:text-foreground"
                   />

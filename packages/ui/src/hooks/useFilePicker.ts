@@ -12,7 +12,7 @@ import { FileDropModal } from '../components/FileDropModal';
 
 export interface UseFilePicker {
   /** Open the dropzone; resolve with the chosen files (or `[]` if cancelled). */
-  pickFiles: (maxFiles?: number) => Promise<File[]>;
+  pickFiles: (maxFiles?: number, acceptPdf?: boolean) => Promise<File[]>;
   /** The dropzone element to mount once in the component tree. */
   picker: ReactElement;
 }
@@ -20,6 +20,7 @@ export interface UseFilePicker {
 export function useFilePicker(): UseFilePicker {
   const [isOpen, setIsOpen] = useState(false);
   const [maxFiles, setMaxFiles] = useState<number | undefined>(undefined);
+  const [acceptPdf, setAcceptPdf] = useState(false);
   const resolverRef = useRef<((files: File[]) => void) | null>(null);
 
   const settle = useCallback((files: File[]) => {
@@ -30,10 +31,11 @@ export function useFilePicker(): UseFilePicker {
   }, []);
 
   const pickFiles = useCallback(
-    (max?: number) =>
+    (max?: number, pdf?: boolean) =>
       new Promise<File[]>((resolve) => {
         resolverRef.current = resolve;
         setMaxFiles(max);
+        setAcceptPdf(!!pdf);
         setIsOpen(true);
       }),
     [],
@@ -44,10 +46,11 @@ export function useFilePicker(): UseFilePicker {
       createElement(FileDropModal, {
         isOpen,
         maxFiles,
+        acceptPdf,
         onConfirm: (files: File[]) => settle(files),
         onCancel: () => settle([]),
       }),
-    [isOpen, maxFiles, settle],
+    [isOpen, maxFiles, acceptPdf, settle],
   );
 
   return { pickFiles, picker };

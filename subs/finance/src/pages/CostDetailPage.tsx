@@ -80,7 +80,7 @@ export default function CostDetailPage() {
   const handleAddReceipt = async () => {
     if (!cost) return;
     try {
-      const photos = await openWithEditor({ context: 'receipt', photo_type: 'receipt', season: 'shared', maxPhotos: 1 });
+      const photos = await openWithEditor({ context: 'receipt', photo_type: 'receipt', season: 'shared', maxPhotos: 1, acceptPdf: true });
       const photoId = photos[0]?.photo_id;
       if (!photoId) return;
       await updateImageAfterCostCreation(photoId, cost.cost_id);

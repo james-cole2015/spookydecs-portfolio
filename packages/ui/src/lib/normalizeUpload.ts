@@ -28,6 +28,9 @@
 const HEIC_MIME = /^image\/(heic|heif)(-sequence)?$/i;
 const HEIC_EXT = /\.(heic|heif)$/i;
 
+const PDF_MIME = /^application\/pdf$/i;
+const PDF_EXT = /\.pdf$/i;
+
 /** JPEG quality used for the HEIC→JPEG transcode. */
 const HEIC_JPEG_QUALITY = 0.9;
 
@@ -38,6 +41,25 @@ const HEIC_JPEG_QUALITY = 0.9;
  */
 export function isHeicFile(file: File): boolean {
   return HEIC_MIME.test(file.type) || HEIC_EXT.test(file.name);
+}
+
+/** True for PDFs by MIME or extension (drag sources may hand over an empty `type`). */
+export function isPdfFile(file: File): boolean {
+  return PDF_MIME.test(file.type) || PDF_EXT.test(file.name);
+}
+
+/** Rasterize one PDF to a stitched JPEG File (pdf.js lazy-loaded; see rasterizePdf.ts). */
+async function convertPdfToJpeg(file: File, onNotice?: (message: string) => void): Promise<File> {
+  try {
+    const { rasterizePdfToImage } = await import('./rasterizePdf');
+    return await rasterizePdfToImage(file, {
+      onTruncated: (total, max) =>
+        onNotice?.(`"${file.name}" has ${total} pages; only the first ${max} were attached.`),
+    });
+  } catch (err) {
+    console.error('PDF conversion failed', err);
+    throw new Error(`Could not read PDF "${file.name}". Try a different file or export it as an image.`);
+  }
 }
 
 /** Transcode one HEIC/HEIF File to a JPEG File. */
@@ -60,15 +82,30 @@ async function convertHeicToJpeg(file: File): Promise<File> {
   return new File([blob], name, { type: 'image/jpeg', lastModified: file.lastModified });
 }
 
+export interface NormalizeUploadOptions {
+  /** Non-fatal user notice (e.g. a PDF truncated to its first pages). */
+  onNotice?: (message: string) => void;
+}
+
 /**
- * Pass every file through, converting HEIC/HEIF to JPEG and leaving everything
+ * Pass every file through, converting HEIC/HEIF and PDF to JPEG (#856: the one
+ * shared PDF policy — pickers decide whether PDFs are offered) and leaving everything
  * else untouched. Idempotent and cheap for non-HEIC input, so it is safe to call
  * on both the editor path and the direct upload path (a file that already went
  * through the editor is a JPEG and short-circuits).
  */
-export async function normalizeUploadFiles(files: File[] | FileList): Promise<File[]> {
+export async function normalizeUploadFiles(
+  files: File[] | FileList,
+  opts: NormalizeUploadOptions = {},
+): Promise<File[]> {
   const list = Array.from(files ?? []);
   if (list.length === 0) return [];
-  if (!list.some(isHeicFile)) return list;
-  return Promise.all(list.map((f) => (isHeicFile(f) ? convertHeicToJpeg(f) : f)));
+  if (!list.some((f) => isHeicFile(f) || isPdfFile(f))) return list;
+  return Promise.all(
+    list.map((f) => {
+      if (isHeicFile(f)) return convertHeicToJpeg(f);
+      if (isPdfFile(f)) return convertPdfToJpeg(f, opts.onNotice);
+      return f;
+    }),
+  );
 }
