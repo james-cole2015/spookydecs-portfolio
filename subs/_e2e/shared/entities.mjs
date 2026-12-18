@@ -11,11 +11,11 @@ const asList = (res, key) => {
 };
 
 /** Creates a tote-packed Static Prop (validators.py requires stakes + tethers) and returns its record. */
-export async function createSentinelItem(api, marker, label = 'item') {
+export async function createSentinelItem(api, marker, label = 'item', { singlePacked = false } = {}) {
   const name = `${marker} ${label} ${Date.now()}`;
   const res = await api('POST', '/items', {
     type: 'Decoration', category: 'Static Prop', shortName: name, season: 'Halloween', status: 'Ready',
-    stakes: '4', tethers: '2', packable: true, singlePacked: false,
+    stakes: '4', tethers: '2', packable: true, singlePacked,
   });
   if (res.status >= 300) throw new Error(`create sentinel item failed (${res.status}): ${JSON.stringify(res.body).slice(0, 300)}`);
   const found = (await findSentinelItems(api, marker)).find((i) => i.short_name === name);

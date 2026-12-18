@@ -201,7 +201,8 @@ test('storage coverage: supply tote — add supplies, delete is blocked while it
 
 test('storage coverage: Self-contained unit created through the wizard holds its item', async ({ page, storage }) => {
   const { api, marker } = storage;
-  const item = await createSentinelItem(api, marker, 'self');
+  // The wizard only offers single-packed items. No location is set, so no unit is auto-created for it.
+  const item = await createSentinelItem(api, marker, 'self', { singlePacked: true });
   const name = `${marker} Self ${Date.now()}`;
 
   await page.goto('/storage/create');
@@ -217,6 +218,11 @@ test('storage coverage: Self-contained unit created through the wizard holds its
 
   const unit = unitsOf(await api('GET', '/storage')).find((u) => u.id === id);
   expect(unit).toMatchObject({ class_type: 'Self', location: LOCATION });
-  expect(unit.contents ?? [unit.item_id]).toContain(item.id);
+  // Created Empty around the item (#701): contents stays [], the item lives in assigned_item_id, and the list counts it (#778).
+  expect(unit.assigned_item_id).toBe(item.id);
+  expect(unit.contents_count).toBe(1);
+  // The detail page always lists a Self unit's item, even while the unit is Empty, and offers no Remove (#778).
+  await expect(page.getByTestId('assigned-item')).toContainText(item.id);
   await expect(page.getByTestId(`content-item-${item.id}`)).toBeVisible();
+  await expect(page.getByTestId(`remove-item-${item.id}`)).toHaveCount(0);
 });

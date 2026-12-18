@@ -387,7 +387,7 @@ export default function DetailPage() {
                       <Typography type="body-sm" as="div" className="truncate font-medium text-foreground">{item.short_name ?? item.id}</Typography>
                       <Typography type="body-xs" as="div" className="truncate font-mono text-default-500">{item.id}</Typography>
                     </div>
-                    {item.status && <StatusChip value={item.status} colorMap={ITEM_STATUS_COLORS} />}
+                    {isSelf && item.status && <StatusChip value={item.status} colorMap={ITEM_STATUS_COLORS} />}
                     {canWrite && !isSelf && (
                       <Button
                         isIconOnly
