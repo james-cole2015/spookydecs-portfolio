@@ -171,6 +171,15 @@ export const STORAGE_STATUS_COLORS: Record<string, ChipColor> = {
   'Out of Service': 'danger',
 };
 
+/** Colors for a unit's item status, shown beside a Self unit's assigned item (#778). */
+export const ITEM_STATUS_COLORS: Record<string, ChipColor> = {
+  Ready: 'success',
+  Packed: 'primary',
+  Deployed: 'warning',
+  TearDown: 'secondary',
+  Retired: 'danger',
+};
+
 /** Normalize old vs new storage-unit schemas (V1.4 renamed short_name→name, packed→status). */
 export function formatStorageUnit(unit: Record<string, any>): StorageUnit {
   const season = unit.season || unit.category;

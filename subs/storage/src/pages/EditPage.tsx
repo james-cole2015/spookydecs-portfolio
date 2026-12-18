@@ -85,7 +85,7 @@ export default function EditPage() {
   // Same guards as the detail page: a unit with contents/supplies can't be deleted.
   async function doDelete() {
     if (!unit) return;
-    if (unit.is_supply_tote ? (unit.supplies ?? []).length > 0 : (unit.contents_count ?? 0) > 0) {
+    if (unit.is_supply_tote ? (unit.supplies ?? []).length > 0 : ((unit.contents as unknown[] | undefined) ?? []).length > 0) {
       toast.showError(
         unit.is_supply_tote
           ? 'Cannot delete a supply tote with supplies. Remove all supplies first.'
