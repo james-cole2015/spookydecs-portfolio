@@ -1,0 +1,32 @@
+/**
+ * Parity with lambdas maint_dates.py (#837): same JSON fixture drives both. Keep
+ * tests/unit/fixtures/maint_dates_parity.json identical to lambdas
+ * shared/layers/tests/fixtures/maint_dates_parity.json.
+ *
+ *   npx vitest run subs/maintenance
+ */
+import { describe, it, expect } from 'vitest';
+import fixture from './fixtures/maint_dates_parity.json';
+import { calculateNextDueDate, getBucketForDate } from '../../src/config/maintenanceConfig';
+
+const local = (iso: string): Date => {
+  const [y, m, d] = iso.slice(0, 10).split('-').map(Number);
+  return new Date(y, m - 1, d);
+};
+const ymd = (d: Date): string =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+describe('next due date parity', () => {
+  fixture.next_due.forEach((c) => {
+    it(`${c.frequency} ${c.season} ${c.task_type} from ${c.from_date}`, () => {
+      const got = calculateNextDueDate(c.frequency, local(c.from_date), c.season, c.task_type, local(fixture.today));
+      expect(ymd(got)).toBe(c.expected);
+    });
+  });
+});
+
+describe('bucket parity', () => {
+  fixture.bucket_for_date.forEach((c) => {
+    it(`bucket for ${c.date}`, () => expect(getBucketForDate(local(c.date))).toBe(c.expected));
+  });
+});

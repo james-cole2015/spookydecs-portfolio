@@ -234,14 +234,17 @@ export function formatOccurrence(occurrenceNumber?: number): string {
 // SCHEDULE HELPERS (ported from scheduleHelpers.js)
 // ============================================
 
+export function normalizeSeason(season: string | null | undefined): string | null {
+  const map: Record<string, string> = { halloween: 'Halloween', christmas: 'Christmas', shared: 'Shared' };
+  return season ? (map[season.trim().toLowerCase()] ?? null) : null;
+}
+
 export function getSeasonalDueDate(season: string | null, year: number, isInspection: boolean): Date {
-  switch (season) {
+  switch (normalizeSeason(season)) {
     case 'Halloween':
       return isInspection ? new Date(year, 9, 15) : new Date(year, 7, 1);
     case 'Christmas':
       return isInspection ? new Date(year, 11, 15) : new Date(year, 4, 1);
-    case 'Shared':
-      return new Date(year, 3, 1);
     default:
       return new Date(year, 3, 1);
   }
@@ -256,45 +259,62 @@ export function adjustToWorkWindow(date: Date): Date {
   return date;
 }
 
+/** Task types that may be done in-season; mirrors INSPECTION_TASK_TYPES in lambdas maint_dates.py. */
+export const INSPECTION_TASK_TYPES = [
+  'inspection',
+  'fabric_check',
+  'electrical_check',
+  'mechanical_check',
+  'exterior_inspection',
+  'paint_inspection',
+];
+
+/** Calendar month arithmetic with the day clamped to the target month's length (no Feb 29 / Jan 31 overflow). */
+export function addMonths(date: Date, months: number): Date {
+  const target = new Date(date.getFullYear(), date.getMonth() + months, 1, date.getHours(), date.getMinutes(), date.getSeconds());
+  const lastDay = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate();
+  target.setDate(Math.min(date.getDate(), lastDay));
+  return target;
+}
+
+/**
+ * Mirror of maint_dates.next_due (lambdas shared layer, #837). Held in step by the
+ * shared parity fixture tests/unit/fixtures/maint_dates_parity.json — change both together.
+ * `today` is injectable for deterministic tests.
+ */
 export function calculateNextDueDate(
   frequency: Frequency | string,
   fromDate: Date | string,
   season: string | null = null,
   taskType: string = 'maintenance',
+  today: Date = new Date(),
 ): Date {
   const date = new Date(fromDate);
-  const isInspection =
-    taskType === 'inspection' || taskType === 'fabric_check' || taskType === 'electrical_check';
+  const isInspection = INSPECTION_TASK_TYPES.includes((taskType ?? '').trim().toLowerCase());
+  const roll = (make: (year: number) => Date): Date => {
+    const result = make(date.getFullYear());
+    return result < today || result <= date ? make(date.getFullYear() + 1) : result;
+  };
 
   let nextDate: Date;
   switch (frequency) {
-    case 'annual':
-      nextDate = new Date(date);
-      nextDate.setFullYear(date.getFullYear() + 1);
-      break;
-    case 'seasonal':
-      nextDate = getSeasonalDueDate(season, date.getFullYear(), isInspection);
-      if (nextDate < new Date()) nextDate = getSeasonalDueDate(season, date.getFullYear() + 1, isInspection);
-      break;
     case 'quarterly':
-      nextDate = new Date(date);
-      nextDate.setMonth(date.getMonth() + 3);
+      nextDate = addMonths(date, 3);
       break;
     case 'monthly':
-      nextDate = new Date(date);
-      nextDate.setMonth(date.getMonth() + 1);
+      nextDate = addMonths(date, 1);
+      break;
+    case 'seasonal':
+      nextDate = roll((y) => getSeasonalDueDate(season, y, isInspection));
       break;
     case 'pre_season':
-      nextDate = getSeasonalDueDate(season, date.getFullYear(), false);
-      if (nextDate < new Date()) nextDate = getSeasonalDueDate(season, date.getFullYear() + 1, false);
+      nextDate = roll((y) => getSeasonalDueDate(season, y, false));
       break;
     case 'post_season':
-      nextDate = new Date(date.getFullYear(), 3, 1);
-      if (nextDate < new Date()) nextDate = new Date(date.getFullYear() + 1, 3, 1);
+      nextDate = roll((y) => new Date(y, 3, 1));
       break;
-    default:
-      nextDate = new Date(date);
-      nextDate.setFullYear(date.getFullYear() + 1);
+    default: // annual and unknown frequencies
+      nextDate = addMonths(date, 12);
   }
 
   if (!isInspection && frequency !== 'seasonal') nextDate = adjustToWorkWindow(nextDate);
