@@ -406,8 +406,8 @@ export function formatDueDate(dueDate: Date | string, status?: string): string {
 // prep-aligned windows — the period during which that season's work is done, not
 // the period the season is celebrated:
 //
-//   Off-Season  Jan 1 – Jul 31   (months 0–6)
-//   Halloween   Aug 1 – Oct 31   (months 7–9)   — Aug 1 matches getSeasonalDueDate()
+//   Off-Season  Jan 1 – Aug 31   (months 0–7)   — includes the Aug 1 Halloween prep date
+//   Halloween   Sep 1 – Oct 31   (months 8–9)
 //   Christmas   Nov 1 – Dec 31   (months 10–11)
 //
 // Note this deliberately differs from the workbench sub's getDefaultSeason()
@@ -424,7 +424,7 @@ export const SEASON_TYPE_ORDER: Record<string, number> = {
 /** The season bucket a given calendar date falls in. */
 export function getBucketForDate(date: Date = new Date()): string {
   const month = date.getMonth();
-  const type = month >= 10 ? 'Christmas' : month >= 7 ? 'Halloween' : 'Off-Season';
+  const type = month >= 10 ? 'Christmas' : month >= 8 ? 'Halloween' : 'Off-Season';
   return `${date.getFullYear()} ${type}`;
 }
 
