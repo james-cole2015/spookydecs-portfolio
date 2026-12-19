@@ -63,7 +63,7 @@ const COLUMNS = [
   { key: 'title', label: 'Title', sortable: true },
   { key: 'status', label: 'Status', sortable: true },
   { key: 'criticality', label: 'Criticality', sortable: true },
-  { key: 'date_scheduled', label: 'Season Bucket', sortable: true },
+  { key: 'date_scheduled', label: 'Target Date', sortable: true },
   { key: 'total_cost', label: 'Cost', sortable: true },
   { key: 'created_at', label: 'Created', sortable: true },
 ];
