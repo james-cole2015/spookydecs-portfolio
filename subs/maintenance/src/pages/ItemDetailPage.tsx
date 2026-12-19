@@ -18,6 +18,7 @@ import { Breadcrumbs, LoadingState, ErrorState, Typography, useToast } from '@sp
 import { recordsAPI, itemsAPI, getItemUrl } from '../api/maintenanceApi';
 import {
   formatDate,
+  formatScheduledDate,
   formatCurrency,
   getStatusChip,
   getCriticalityChip,
@@ -78,7 +79,11 @@ function RecordsTable({
                   {crit.label}
                 </Chip>
               </TableCell>
-              <TableCell>{formatDate((record.date_performed as string) || record.created_at)}</TableCell>
+              <TableCell>{record.date_performed
+                  ? formatDate(record.date_performed as string)
+                  : record.date_scheduled
+                    ? formatScheduledDate(record.date_scheduled as string)
+                    : formatDate(record.created_at)}</TableCell>
               <TableCell>{formatCurrency(record.total_cost || 0)}</TableCell>
             </TableRow>
           );

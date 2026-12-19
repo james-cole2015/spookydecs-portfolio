@@ -38,8 +38,12 @@ interface RelatedUrls {
 function formatRecordDate(record: MaintenanceRecord): string {
   const raw = record.date_performed || record.date_scheduled || record.created_at;
   if (!raw) return 'No date';
-  const parsed = new Date(raw);
-  if (isNaN(parsed.getTime())) return raw;
+  return formatScheduledBucket(raw);
+}
+
+function formatScheduledBucket(value: string): string {
+  const parsed = new Date(value);
+  if (isNaN(parsed.getTime())) return value;
   return parsed.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
@@ -141,6 +145,8 @@ export default function DetailPage() {
     r => r.record_type === 'inspection' && r.status !== 'completed' && r.status !== 'cancelled'
   );
   const featuredInspection   = activeInspections[0] ?? null;
+  // next_inspection_date on the item is never written; derive from open scheduled records.
+  const nextInspectionBucket = activeInspections.find(r => r.date_scheduled)?.date_scheduled;
   const remainingInspections = activeInspections.length - (featuredInspection ? 1 : 0);
 
   const activeRecurring = maintenance.filter(
@@ -484,8 +490,8 @@ export default function DetailPage() {
 
           {/* Inspection Records */}
           <Subsection title="Inspection Records">
-            {inspData.next_inspection_date && (
-              <Field label="Next Inspection" value={new Date(inspData.next_inspection_date).toLocaleDateString()} />
+            {nextInspectionBucket && (
+              <Field label="Next Inspection" value={formatScheduledBucket(nextInspectionBucket)} />
             )}
             {inspData.last_synced_at && (
               <Field label="Last Synced" value={new Date(inspData.last_synced_at).toLocaleDateString()} />
@@ -508,7 +514,7 @@ export default function DetailPage() {
                 )}
               </>
             ) : null}
-            {!inspData.next_inspection_date && !inspData.last_synced_at && !inspData.applied_templates?.length && !featuredInspection && (
+            {!nextInspectionBucket && !inspData.last_synced_at && !inspData.applied_templates?.length && !featuredInspection && (
               <p className="text-sm text-foreground-400">No inspection data</p>
             )}
           </Subsection>

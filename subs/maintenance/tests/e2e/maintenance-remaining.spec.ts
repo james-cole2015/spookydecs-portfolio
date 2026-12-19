@@ -231,3 +231,15 @@ test('maintenance: deleting a record removes its photo from S3 and the images ta
   if (left === null) test.info().annotations.push({ type: 'note', description: 'aws CLI unavailable — S3 not checked' });
   else expect(left, 'objects left after record delete (#663)').toEqual([]);
 });
+
+test('maintenance: item view shows the scheduled season bucket, and date_performed for completed records', async ({ page, maint }) => {
+  const { api } = maint;
+  const item = await createSentinelItem(api, 'bucket');
+  const scheduled = await createSentinelRecord(api, item.id, { title: sentinelName('sched'), date_scheduled: '2027 Halloween' });
+  const done = await createSentinelRecord(api, item.id, { title: sentinelName('perf'), status: 'completed', date_performed: today() });
+
+  await page.goto(`/${item.id}`);
+  const schedRow = page.getByRole('row').filter({ hasText: scheduled.title });
+  await expect(schedRow.getByText('2027 Halloween')).toBeVisible();
+  await expect(page.getByRole('row').filter({ hasText: done.title }).getByText('2027 Halloween')).toHaveCount(0);
+});
