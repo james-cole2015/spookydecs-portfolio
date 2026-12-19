@@ -173,11 +173,11 @@ export default function CostDetailPage() {
               >
                 View Receipt
               </Button>
-            ) : !noReceipt ? (
+            ) : (
               <Button variant="flat" startContent={<Paperclip size={16} />} onPress={handleAddReceipt}>
                 Add Receipt
               </Button>
-            ) : null}
+            )}
             <Button variant="flat" startContent={<Pencil size={16} />} onPress={() => toast.showInfo('Edit functionality coming soon')}>
               Edit
             </Button>
@@ -281,13 +281,13 @@ export default function CostDetailPage() {
           <DetailRow
             label="Receipt"
             value={
-              noReceipt ? (
-                <Chip size="sm" color="warning" variant="flat">
-                  No Receipt
-                </Chip>
-              ) : hasReceipt ? (
+              hasReceipt ? (
                 <Chip size="sm" color="success" variant="flat">
                   On File
+                </Chip>
+              ) : noReceipt ? (
+                <Chip size="sm" color="warning" variant="flat">
+                  No Receipt
                 </Chip>
               ) : (
                 <Chip size="sm" variant="flat">
