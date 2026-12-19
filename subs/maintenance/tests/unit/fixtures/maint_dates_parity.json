@@ -1,0 +1,227 @@
+{
+  "_comment": "Contract between maint_dates.py (lambdas) and maintenanceConfig.ts (Portfolio). Keep both copies identical (#837).",
+  "today": "2026-12-19",
+  "next_due": [
+    {
+      "frequency": "annual",
+      "from_date": "2026-03-01",
+      "season": null,
+      "task_type": "cleaning",
+      "expected": "2027-04-01"
+    },
+    {
+      "frequency": "annual",
+      "from_date": "2026-03-01",
+      "season": null,
+      "task_type": "inspection",
+      "expected": "2027-03-01"
+    },
+    {
+      "frequency": "annual",
+      "from_date": "2024-02-29",
+      "season": null,
+      "task_type": "inspection",
+      "expected": "2025-02-28"
+    },
+    {
+      "frequency": "annual",
+      "from_date": "2030-08-15",
+      "season": null,
+      "task_type": "cleaning",
+      "expected": "2031-08-15"
+    },
+    {
+      "frequency": "annual",
+      "from_date": "2030-10-15",
+      "season": null,
+      "task_type": "cleaning",
+      "expected": "2032-04-01"
+    },
+    {
+      "frequency": "annual",
+      "from_date": "2026-01-15",
+      "season": null,
+      "task_type": "repair",
+      "expected": "2027-04-01"
+    },
+    {
+      "frequency": "quarterly",
+      "from_date": "2026-01-31",
+      "season": null,
+      "task_type": "inspection",
+      "expected": "2026-04-30"
+    },
+    {
+      "frequency": "monthly",
+      "from_date": "2026-01-31",
+      "season": null,
+      "task_type": "inspection",
+      "expected": "2026-02-28"
+    },
+    {
+      "frequency": "monthly",
+      "from_date": "2026-05-15",
+      "season": null,
+      "task_type": "cleaning",
+      "expected": "2026-06-15"
+    },
+    {
+      "frequency": "seasonal",
+      "from_date": "2030-03-01",
+      "season": "Halloween",
+      "task_type": "inspection",
+      "expected": "2030-10-15"
+    },
+    {
+      "frequency": "seasonal",
+      "from_date": "2030-03-01",
+      "season": "Halloween",
+      "task_type": "cleaning",
+      "expected": "2030-08-01"
+    },
+    {
+      "frequency": "seasonal",
+      "from_date": "2030-03-01",
+      "season": "halloween",
+      "task_type": "cleaning",
+      "expected": "2030-08-01"
+    },
+    {
+      "frequency": "seasonal",
+      "from_date": "2030-01-01",
+      "season": "Christmas",
+      "task_type": "inspection",
+      "expected": "2030-12-15"
+    },
+    {
+      "frequency": "seasonal",
+      "from_date": "2030-01-01",
+      "season": "Christmas",
+      "task_type": "cleaning",
+      "expected": "2030-05-01"
+    },
+    {
+      "frequency": "seasonal",
+      "from_date": "2030-01-01",
+      "season": "Shared",
+      "task_type": "cleaning",
+      "expected": "2030-04-01"
+    },
+    {
+      "frequency": "seasonal",
+      "from_date": "2030-01-01",
+      "season": null,
+      "task_type": "inspection",
+      "expected": "2030-04-01"
+    },
+    {
+      "frequency": "seasonal",
+      "from_date": "2026-03-01",
+      "season": "Halloween",
+      "task_type": "cleaning",
+      "expected": "2027-08-01"
+    },
+    {
+      "frequency": "seasonal",
+      "from_date": "2030-08-01",
+      "season": "Halloween",
+      "task_type": "cleaning",
+      "expected": "2031-08-01"
+    },
+    {
+      "frequency": "pre_season",
+      "from_date": "2030-01-01",
+      "season": "Christmas",
+      "task_type": "inspection",
+      "expected": "2030-05-01"
+    },
+    {
+      "frequency": "pre_season",
+      "from_date": "2030-01-01",
+      "season": "Halloween",
+      "task_type": "cleaning",
+      "expected": "2030-08-01"
+    },
+    {
+      "frequency": "post_season",
+      "from_date": "2030-01-01",
+      "season": "Halloween",
+      "task_type": "cleaning",
+      "expected": "2030-04-01"
+    },
+    {
+      "frequency": "post_season",
+      "from_date": "2030-04-01",
+      "season": "Halloween",
+      "task_type": "cleaning",
+      "expected": "2031-04-01"
+    },
+    {
+      "frequency": "whenever",
+      "from_date": "2030-03-01",
+      "season": null,
+      "task_type": "cleaning",
+      "expected": "2031-04-01"
+    }
+  ],
+  "bucket_for_date": [
+    {
+      "date": "2026-01-01",
+      "expected": "2026 Off-Season"
+    },
+    {
+      "date": "2026-08-01",
+      "expected": "2026 Off-Season"
+    },
+    {
+      "date": "2026-08-31",
+      "expected": "2026 Off-Season"
+    },
+    {
+      "date": "2026-09-01",
+      "expected": "2026 Halloween"
+    },
+    {
+      "date": "2026-10-31",
+      "expected": "2026 Halloween"
+    },
+    {
+      "date": "2026-11-01",
+      "expected": "2026 Christmas"
+    },
+    {
+      "date": "2026-12-31",
+      "expected": "2026 Christmas"
+    }
+  ],
+  "bucket_end": [
+    {
+      "value": "2026 Off-Season",
+      "expected": "2026-08-31"
+    },
+    {
+      "value": "2026 Halloween",
+      "expected": "2026-10-31"
+    },
+    {
+      "value": "2026 Christmas",
+      "expected": "2026-12-31"
+    },
+    {
+      "value": "2026-08-15T00:00:00",
+      "expected": "2026-08-31"
+    },
+    {
+      "value": "2026-09-10T00:00:00",
+      "expected": "2026-10-31"
+    },
+    {
+      "value": "garbage",
+      "expected": null
+    },
+    {
+      "value": "",
+      "expected": null
+    }
+  ]
+}
