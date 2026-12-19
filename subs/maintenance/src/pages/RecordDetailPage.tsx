@@ -204,7 +204,7 @@ export default function RecordDetailPage() {
               </CardHeader>
               <CardBody>
                 <dl className="grid grid-cols-1 gap-x-10 gap-y-3 sm:grid-cols-2">
-                  <Field label="Season Bucket" value={formatScheduledDate(record.date_scheduled)} />
+                  <Field label="Target Date" value={formatScheduledDate(record.date_scheduled)} />
                   <Field label="Created" value={formatDateTime(record.created_at)} />
                   <Field label="Updated" value={formatDateTime(record.updated_at)} />
                   {record.completed_at && <Field label="Completed" value={formatDateTime(record.completed_at)} />}
