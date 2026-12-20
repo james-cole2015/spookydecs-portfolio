@@ -90,7 +90,7 @@ test('items views: list search + filters, landing, and the item detail page with
   await test.step('Detail — a critical repair record appears under Maintenance and flags the item', async () => {
     const title = sentinelName('repair');
     const made = await api('POST', '/admin/maintenance-records', {
-      item_id: prop.id, record_type: 'repair', category: 'replacement', status: 'scheduled', criticality: 'critical',
+      item_id: prop.id, record_type: 'repair', category: 'replacement', status: 'scheduled', criticality: 'critical', date_scheduled: `${new Date().getFullYear()} Off-Season`, 
       title, description: '', performed_by: 'e2e-suite', materials_used: [], cost_record_ids: [], total_cost: 0,
       attachments: { before_photos: [], after_photos: [], documentation: [] },
     });

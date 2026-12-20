@@ -38,10 +38,16 @@ export async function createSentinelItem(api, label = 'item') {
   return found;
 }
 
+/** Season bucket for today (open records require one, #877); mirrors maintenanceConfig getBucketForDate. */
+function currentBucket(d = new Date()) {
+  const m = d.getMonth();
+  return `${d.getFullYear()} ${m >= 10 ? 'Christmas' : m >= 8 ? 'Halloween' : 'Off-Season'}`;
+}
+
 /** Creates a maintenance record on a sentinel item through the API (UI creation is covered by the lifecycle spec). */
 export async function createSentinelRecord(api, itemId, overrides = {}) {
   const res = await api('POST', '/admin/maintenance-records', {
-    item_id: itemId, record_type: 'maintenance', category: 'cleaning', status: 'scheduled',
+    item_id: itemId, record_type: 'maintenance', category: 'cleaning', status: 'scheduled', date_scheduled: currentBucket(),
     title: sentinelName('record'), description: '', performed_by: 'e2e-suite', materials_used: [],
     cost_record_ids: [], total_cost: 0, attachments: { before_photos: [], after_photos: [], documentation: [] },
     ...overrides,

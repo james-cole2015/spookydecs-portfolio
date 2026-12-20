@@ -7,7 +7,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import fixture from './fixtures/maint_dates_parity.json';
-import { calculateNextDueDate, getBucketForDate } from '../../src/config/maintenanceConfig';
+import { calculateNextDueDate, getBucketForDate, isValidBucket } from '../../src/config/maintenanceConfig';
 
 const local = (iso: string): Date => {
   const [y, m, d] = iso.slice(0, 10).split('-').map(Number);
@@ -29,4 +29,14 @@ describe('bucket parity', () => {
   fixture.bucket_for_date.forEach((c) => {
     it(`bucket for ${c.date}`, () => expect(getBucketForDate(local(c.date))).toBe(c.expected));
   });
+});
+
+describe('is_valid_bucket parity', () => {
+  fixture.is_valid_bucket.valid.forEach((v) => {
+    it(`accepts ${JSON.stringify(v)}`, () => expect(isValidBucket(v)).toBe(true));
+  });
+  (fixture.is_valid_bucket.invalid as unknown[]).forEach((v) => {
+    it(`rejects ${JSON.stringify(v)}`, () => expect(isValidBucket(v)).toBe(false));
+  });
+  it('rejects a trailing newline (full-string match)', () => expect(isValidBucket('2026 Halloween\n')).toBe(false));
 });

@@ -236,4 +236,15 @@ export const DEPLOYMENT_STATUS_COLORS: Record<string, ChipColor> = {
   archived: 'secondary',
 };
 
+/**
+ * Season bucket ("{year} Off-Season|Halloween|Christmas") a date falls in, as the
+ * maintenance API requires for date_scheduled on open records (#877). Same windows as
+ * maintenance's getBucketForDate: Sep-Oct Halloween, Nov-Dec Christmas, else Off-Season.
+ */
+export function getSeasonBucketForDate(date: Date = new Date()): string {
+  const month = date.getMonth();
+  const type = month >= 10 ? 'Christmas' : month >= 8 ? 'Halloween' : 'Off-Season';
+  return `${date.getFullYear()} ${type}`;
+}
+
 export default DEPLOYMENT_CONFIG;
