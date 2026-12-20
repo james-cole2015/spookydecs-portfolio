@@ -19,6 +19,15 @@ export type Season = 'Halloween' | 'Christmas' | 'Shared';
 export type Frequency = 'annual' | 'seasonal' | 'quarterly' | 'monthly' | 'pre_season' | 'post_season';
 export type ScheduleStatus = 'upcoming' | 'due' | 'overdue' | 'completed_pending_next';
 
+/** Read-time overdue info computed by the maintenance API (C1). Never recompute client-side. */
+export interface OverdueInfo {
+  days_overdue: number;
+  bucket?: string;
+  bucket_end?: string;
+  grace_days?: number;
+  criticality?: Criticality;
+}
+
 export interface MaintenanceRecord {
   record_id: string;
   item_id: string;
@@ -27,6 +36,7 @@ export interface MaintenanceRecord {
   title?: string;
   description?: string;
   criticality?: Criticality;
+  overdue?: OverdueInfo | null;
   category?: string;
   total_cost?: number;
   estimated_cost?: number;
@@ -119,6 +129,13 @@ export function getStatusChip(status?: string): { label: string; color: ChipColo
     cancelled: { label: 'Cancelled', color: 'danger' },
   };
   return map[status ?? ''] ?? { label: status ?? 'Unknown', color: 'default' };
+}
+
+/** Overdue chip (C5a). Returns null when the record is not overdue. */
+export function getOverdueChip(overdue?: OverdueInfo | null): { label: string; color: ChipColor } | null {
+  if (!overdue) return null;
+  const n = overdue.days_overdue;
+  return { label: `Overdue (${n} ${n === 1 ? 'day' : 'days'})`, color: 'danger' };
 }
 
 export function getCriticalityChip(criticality?: string | null): { label: string; color: ChipColor } {
@@ -450,6 +467,26 @@ export function bucketRank(value?: string): number | null {
   const parsed = new Date(value);
   if (!isNaN(parsed.getTime())) return bucketRank(getBucketForDate(parsed));
   return null;
+}
+
+export type RecordClass = 'current' | 'upcoming' | 'completed' | 'unscheduled' | 'cancelled';
+
+/**
+ * Shared Current/Upcoming classifier (C3) used by /records and item detail.
+ * Open work (scheduled | in_progress) is placed by its season bucket only, never by
+ * status: a bucket at or before the current one is Current (this includes past-bucket
+ * overdue and in-grace records); a later bucket is Upcoming (even if in_progress).
+ * Open work whose date_scheduled can't be placed is 'unscheduled' (All tab only).
+ */
+export function classifyRecord(
+  record: Pick<MaintenanceRecord, 'status' | 'date_scheduled'>,
+  currentRank: number | null,
+): RecordClass {
+  if (record.status === 'completed') return 'completed';
+  if (record.status === 'cancelled') return 'cancelled';
+  const rank = bucketRank(record.date_scheduled);
+  if (rank === null || currentRank === null) return 'unscheduled';
+  return rank <= currentRank ? 'current' : 'upcoming';
 }
 
 /**
