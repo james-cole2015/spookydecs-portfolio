@@ -6,6 +6,7 @@ import { Chip } from '@heroui/react';
 import { Boxes, Plus, Wrench, Clock, BarChart3 } from 'lucide-react';
 import { HeroBanner, ActionRow, ErrorState, type StatItem } from '@spookydecs/ui';
 import { fetchAllItems } from '../api/itemsApi';
+import { fetchOverdueSummary } from '../api/maintenanceApi';
 import { CLASS_HIERARCHY, countOverdueItems } from '../config/itemsConfig';
 
 interface Counts {
@@ -25,8 +26,8 @@ export default function LandingPage() {
 
   const load = () => {
     setError(null);
-    fetchAllItems(true)
-      .then((items) => {
+    Promise.all([fetchAllItems(true), fetchOverdueSummary()])
+      .then(([items, summary]) => {
         const byClass: Record<string, number> = {};
         for (const cls of Object.keys(CLASS_HIERARCHY)) {
           byClass[cls] = items.filter((i) => i.class === cls).length;
@@ -34,7 +35,7 @@ export default function LandingPage() {
         const flagged = items.filter(
           (i) => i.maintenance?.repair_data?.needs_repair || i.operational_status === false,
         ).length;
-        setCounts({ total: items.length, byClass, flagged, overdueItems: countOverdueItems(items) });
+        setCounts({ total: items.length, byClass, flagged, overdueItems: countOverdueItems(items, summary) });
       })
       .catch((e) => setError(e instanceof Error ? e.message : 'Failed to load items.'));
   };

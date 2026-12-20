@@ -4,7 +4,8 @@ import { Button } from '@heroui/react';
 import { Plus } from 'lucide-react';
 import { Breadcrumbs, PageHeader, LoadingState, ErrorState, EmptyState, FilterBar, useAuth, useToast, type FilterOption } from '@spookydecs/ui';
 import { fetchAllItems } from '../api/itemsApi';
-import { type Item } from '../api/types';
+import { fetchOverdueSummary } from '../api/maintenanceApi';
+import { type Item, type OverdueSummaryResponse } from '../api/types';
 import {
   type Filters,
   FILTER_KEYS,
@@ -18,7 +19,7 @@ import {
 } from '../config/itemsConfig';
 import { ItemsCards } from '../components/ItemsCards';
 
-function applyFilters(items: Item[], f: Filters): Item[] {
+function applyFilters(items: Item[], f: Filters, summary: OverdueSummaryResponse | null): Item[] {
   return items.filter((item) => {
     if (f.search) {
       const s = f.search.toLowerCase();
@@ -29,7 +30,7 @@ function applyFilters(items: Item[], f: Filters): Item[] {
     if (f.class_type && item.class_type !== f.class_type) return false;
     if (f.status && item.status !== f.status) return false;
     if (f.maintenance === 'needs_repair' && !item.maintenance?.repair_data?.needs_repair) return false;
-    if (f.maintenance === 'overdue' && !getOverdueSummary(item)) return false;
+    if (f.maintenance === 'overdue' && !getOverdueSummary(item, summary)) return false;
     if (f.maintenance === 'non_operational' && item.operational_status !== false) return false;
     return true;
   });
@@ -42,6 +43,7 @@ export default function ListPage() {
   const [searchParams, setSearchParams] = useSearchParams();
 
   const [allItems, setAllItems] = useState<Item[]>([]);
+  const [overdueSummary, setOverdueSummary] = useState<OverdueSummaryResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -55,8 +57,9 @@ export default function ListPage() {
     setLoading(true);
     setError(null);
     try {
-      const items = await fetchAllItems(true);
+      const [items, summary] = await Promise.all([fetchAllItems(true), fetchOverdueSummary()]);
       setAllItems(items);
+      setOverdueSummary(summary);
     } catch (e: any) {
       setError(e?.message ?? 'Failed to load items.');
     } finally {
@@ -66,7 +69,7 @@ export default function ListPage() {
 
   useEffect(() => { loadData(); }, []);
 
-  const filtered = useMemo(() => applyFilters(allItems, filters), [allItems, filters]);
+  const filtered = useMemo(() => applyFilters(allItems, filters, overdueSummary), [allItems, filters, overdueSummary]);
 
   const show = FILTER_SELECT_KEYS.flatMap((k) => (k === 'class' ? ['class', 'class_type'] : [k]));
   const options: Record<string, FilterOption[]> = useMemo(() => {
@@ -122,6 +125,7 @@ export default function ListPage() {
       />
       <ItemsCards
         items={filtered}
+        overdueSummary={overdueSummary}
         emptyOverride={overdueOnly ? (
           <div className="flex flex-col items-center">
             <EmptyState title="No overdue items" message="No items have overdue maintenance." />

@@ -2,7 +2,7 @@
 import { Card, CardBody, CardFooter, Button, Chip } from '@heroui/react';
 import { Eye, Pencil, Trash2, Wrench, Package } from 'lucide-react';
 import { EmptyState, useToast, Typography, ConfirmDialog, SpookyImage, SeasonChip, StatusChip, photoUrls } from '@spookydecs/ui';
-import { type Item } from '../api/types';
+import { type Item, type OverdueSummaryResponse } from '../api/types';
 import { CLASS_ICONS, STATUS_CHIP_COLORS, getOverdueSummary, overdueChipLabel } from '../config/itemsConfig';
 import { useState, type ReactNode } from 'react';
 
@@ -15,9 +15,11 @@ interface Props {
   canDelete: boolean;
   /** Rendered instead of the default empty state when no items match (#843). */
   emptyOverride?: ReactNode;
+  /** Maintenance overdue summary (null/undefined = no chips). */
+  overdueSummary?: OverdueSummaryResponse | null;
 }
 
-export function ItemsCards({ items, onView, onEdit, onDelete, canWrite, canDelete, emptyOverride }: Props) {
+export function ItemsCards({ items, onView, onEdit, onDelete, canWrite, canDelete, emptyOverride, overdueSummary }: Props) {
   const toast = useToast();
   const [deleteTarget, setDeleteTarget] = useState<Item | null>(null);
   const [busy, setBusy] = useState(false);
@@ -79,7 +81,7 @@ export function ItemsCards({ items, onView, onEdit, onDelete, canWrite, canDelet
                         <Chip size="sm" variant="flat" color="danger">Non-Operational</Chip>
                       )}
                       {(() => {
-                        const od = getOverdueSummary(item);
+                        const od = getOverdueSummary(item, overdueSummary);
                         return od ? <Chip size="sm" variant="flat" color="danger">{overdueChipLabel(od.count)}</Chip> : null;
                       })()}
                     </div>
