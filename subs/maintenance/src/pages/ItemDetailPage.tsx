@@ -21,6 +21,10 @@ import {
   formatScheduledDate,
   formatCurrency,
   getStatusChip,
+  getOverdueChip,
+  classifyRecord,
+  bucketRank,
+  getCurrentBucket,
   getCriticalityChip,
   getRecordTypeChip,
   type MaintenanceRecord,
@@ -61,12 +65,20 @@ function RecordsTable({
           const status = getStatusChip(record.status);
           const crit = getCriticalityChip(record.criticality as string);
           const type = getRecordTypeChip(record.record_type);
+          const overdue = getOverdueChip(record.overdue);
           return (
             <TableRow key={record.record_id} className="cursor-pointer">
               <TableCell>
-                <Chip size="sm" color={status.color} variant="flat">
-                  {status.label}
-                </Chip>
+                <div className="flex flex-wrap items-center gap-1">
+                  <Chip size="sm" color={status.color} variant="flat">
+                    {status.label}
+                  </Chip>
+                  {overdue && (
+                    <Chip size="sm" color={overdue.color} variant="flat">
+                      {overdue.label}
+                    </Chip>
+                  )}
+                </div>
               </TableCell>
               <TableCell>{record.title || '—'}</TableCell>
               <TableCell>
@@ -127,14 +139,11 @@ export default function ItemDetailPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [itemId]);
 
-  const buckets = useMemo(
-    () => ({
-      current: records.filter((r) => r.status === 'in_progress'),
-      upcoming: records.filter((r) => r.status === 'scheduled'),
-      completed: records.filter((r) => r.status === 'completed'),
-    }),
-    [records],
-  );
+  const buckets = useMemo(() => {
+    const currentRank = bucketRank(getCurrentBucket());
+    const by = (c: string) => records.filter((r) => classifyRecord(r, currentRank) === c);
+    return { current: by('current'), upcoming: by('upcoming'), completed: by('completed') };
+  }, [records]);
 
   if (loading) return <LoadingState />;
   if (error || !item) return <ErrorState message="The item you're looking for could not be found." />;
@@ -160,7 +169,7 @@ export default function ItemDetailPage() {
 
       <Tabs aria-label="Item records">
         <Tab key="current" title={`Current Tasks (${buckets.current.length})`}>
-          <RecordsTable records={buckets.current} itemId={itemId} emptyContent="No tasks in progress." />
+          <RecordsTable records={buckets.current} itemId={itemId} emptyContent="No current tasks." />
         </Tab>
         <Tab key="upcoming" title={`Upcoming (${buckets.upcoming.length})`}>
           <RecordsTable records={buckets.upcoming} itemId={itemId} emptyContent="No upcoming tasks." />

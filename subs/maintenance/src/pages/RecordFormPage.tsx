@@ -21,6 +21,7 @@ import {
   getRecordTypeOptions,
   getCategoryOptions,
   generateSeasonBuckets,
+  isValidBucket,
   getDefaultBucket,
   RECORD_STATUSES,
   type MaintenanceRecord,
@@ -166,6 +167,12 @@ export default function RecordFormPage() {
     }
     if (values.status === 'completed' && !values.date_performed) {
       toast.showError('Date Performed is required when status is Completed');
+      return;
+    }
+
+    const isOpen = values.status === 'scheduled' || values.status === 'in_progress';
+    if ((isOpen && !values.date_scheduled) || (values.date_scheduled && !isValidBucket(values.date_scheduled))) {
+      toast.showError('Season bucket is required for scheduled or in-progress work');
       return;
     }
 
@@ -392,6 +399,7 @@ export default function RecordFormPage() {
                 render={({ field }) => (
                   <Select
                     label="Season Bucket"
+                    isRequired={status === 'scheduled' || status === 'in_progress'}
                     description="Which season is this work scheduled for?"
                     selectedKeys={field.value ? [field.value] : []}
                     onChange={(e) => field.onChange(e.target.value)}

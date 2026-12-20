@@ -9,6 +9,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import {
+  getSeasonBucketForDate,
   DEPLOYMENT_CONFIG,
   validateYear,
   validateSeason,
@@ -121,4 +122,15 @@ describe('status vocabulary', () => {
   it('falls back to the raw value for unknown statuses', () => {
     expect(getStatusLabel('bogus')).toBe('bogus');
   });
+});
+
+describe('getSeasonBucketForDate (#877)', () => {
+  it.each([
+    [new Date(2026, 0, 1), '2026 Off-Season'],
+    [new Date(2026, 7, 31), '2026 Off-Season'],
+    [new Date(2026, 8, 1), '2026 Halloween'],
+    [new Date(2026, 9, 31), '2026 Halloween'],
+    [new Date(2026, 10, 1), '2026 Christmas'],
+    [new Date(2026, 11, 20), '2026 Christmas'],
+  ])('%s -> %s', (d, expected) => expect(getSeasonBucketForDate(d)).toBe(expected));
 });

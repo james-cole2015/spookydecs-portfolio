@@ -45,6 +45,35 @@ export interface GenerationHistoryEntry {
   due_date: string;
 }
 
+/** One overdue record in the maintenance summary (C1, #873). */
+export interface OverdueSummaryRecord {
+  record_id: string;
+  title?: string;
+  record_type?: string; // inspection | maintenance | repair
+  status?: string;
+  criticality?: string;
+  bucket?: string;      // display label, e.g. "2026 Off-Season"
+  bucket_end?: string;  // ISO date the bucket ended
+  days_overdue?: number;
+}
+
+export interface OverdueByItem {
+  count: number;
+  oldest_bucket?: string;
+  oldest_bucket_end?: string;
+  worst_criticality?: string;
+  records: OverdueSummaryRecord[];
+}
+
+/** data payload of GET /admin/maintenance-records/overdue-summary (C1). */
+export interface OverdueSummaryResponse {
+  as_of?: string;
+  grace_days?: number;
+  records?: { count: number; by_criticality?: Record<string, number>; by_type?: Record<string, number> };
+  items: { count: number; by_item: Record<string, OverdueByItem> };
+  critical_repairs?: { records?: number; items?: number };
+}
+
 export interface MaintenanceData {
   repair_data?: RepairData;
   inspection_data?: InspectionData;

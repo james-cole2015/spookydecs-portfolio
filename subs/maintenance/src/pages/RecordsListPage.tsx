@@ -26,6 +26,8 @@ import {
   formatCurrency,
   formatScheduledDate,
   getStatusChip,
+  getOverdueChip,
+  classifyRecord,
   getCriticalityChip,
   getRecordTypeChip,
   generateSeasonBuckets,
@@ -40,22 +42,19 @@ const PAGE_SIZE = 20;
 const SEASON_OPTIONS = ['Halloween', 'Christmas', 'Shared'];
 const CLASS_OPTIONS = ['Decoration', 'Light', 'Accessory'];
 
-// Tabs slice the records along the season-bucket timeline, not by status:
+// Tabs slice the records along the season-bucket timeline via the shared
+// classifyRecord (maintenanceConfig.ts):
 //   All        — everything except completed (Completed has its own tab)
-//   Current    — records in the season bucket we're in right now
-//   Upcoming   — records in buckets after the current one
+//   Current    — open work in the current bucket or any earlier one (overdue included)
+//   Upcoming   — open work in buckets after the current one
 //   Completed  — completed records
-// Current/Upcoming also drop cancelled records, and skip records with no
-// date_scheduled since those can't be placed on the timeline (see the season
-// bucket notes in maintenanceConfig.ts). The tab predicates live in `filtered`.
+// Cancelled and unplaceable-bucket records appear only under All.
 const TABS = [
   { key: 'all', label: 'All' },
   { key: 'current', label: 'Current Tasks' },
   { key: 'upcoming', label: 'Upcoming' },
   { key: 'completed', label: 'Completed' },
 ] as const;
-
-const isOpenWork = (r: MaintenanceRecord) => r.status !== 'completed' && r.status !== 'cancelled';
 
 const COLUMNS = [
   { key: 'item_id', label: 'Item', sortable: true },
@@ -90,7 +89,10 @@ export default function RecordsListPage() {
   const startDate = params.get('start') ?? '';
   const endDate = params.get('end') ?? '';
   const page = parseInt(params.get('page') ?? '1', 10) || 1;
-  const sortColumn = params.get('sortBy') ?? 'created_at';
+  const overdueOnly = params.get('overdue') === '1';
+  const explicitSort = params.get('sortBy');
+  // overdue=1 with no explicit sort defaults to most overdue first.
+  const sortColumn = explicitSort ?? (overdueOnly ? 'days_overdue' : 'created_at');
   const sortDirection = (params.get('sortOrder') as 'asc' | 'desc') ?? 'desc';
 
   const patch = (updates: Record<string, string | null>, resetPage = true) => {
@@ -143,19 +145,18 @@ export default function RecordsListPage() {
     let rows = [...records];
 
     if (tab === 'completed') {
-      rows = rows.filter((r) => r.status === 'completed');
+      rows = rows.filter((r) => classifyRecord(r, currentRank) === 'completed');
     } else if (tab === 'current') {
-      rows = rows.filter((r) => isOpenWork(r) && bucketRank(r.date_scheduled) === currentRank);
+      rows = rows.filter((r) => classifyRecord(r, currentRank) === 'current');
     } else if (tab === 'upcoming') {
-      rows = rows.filter((r) => {
-        if (!isOpenWork(r)) return false;
-        const rank = bucketRank(r.date_scheduled);
-        return rank !== null && currentRank !== null && rank > currentRank;
-      });
+      rows = rows.filter((r) => classifyRecord(r, currentRank) === 'upcoming');
     } else {
       rows = rows.filter((r) => r.status !== 'completed');
     }
 
+    if (overdueOnly) {
+      rows = rows.filter((r) => r.overdue != null);
+    }
     if (season.length > 0) {
       rows = rows.filter((r) => {
         const item = items[r.item_id];
@@ -184,8 +185,8 @@ export default function RecordsListPage() {
     }
 
     rows.sort((a, b) => {
-      let aVal: any = a[sortColumn];
-      let bVal: any = b[sortColumn];
+      let aVal: any = sortColumn === 'days_overdue' ? a.overdue?.days_overdue ?? 0 : a[sortColumn];
+      let bVal: any = sortColumn === 'days_overdue' ? b.overdue?.days_overdue ?? 0 : b[sortColumn];
       if (sortColumn === 'created_at') {
         aVal = aVal ? new Date(aVal).getTime() : 0;
         bVal = bVal ? new Date(bVal).getTime() : 0;
@@ -201,13 +202,24 @@ export default function RecordsListPage() {
     });
 
     return rows;
-  }, [records, items, tab, currentRank, season, classType, bucket, itemId, startDate, endDate, sortColumn, sortDirection]);
+  }, [records, items, tab, currentRank, season, classType, bucket, itemId, startDate, endDate, overdueOnly, sortColumn, sortDirection]);
+
+  // Count of overdue records in the current tab (before the overdue toggle itself).
+  const overdueCount = useMemo(
+    () =>
+      records.filter((r) => {
+        if (r.overdue == null) return false;
+        const c = classifyRecord(r, currentRank);
+        return tab === 'completed' ? c === 'completed' : tab === 'current' || tab === 'upcoming' ? c === tab : c !== 'completed';
+      }).length,
+    [records, tab, currentRank],
+  );
 
   const totalPages = Math.ceil(filtered.length / PAGE_SIZE);
   const pageData = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
   const hasActiveFilters =
-    season.length > 0 || classType.length > 0 || bucket.length > 0 || itemId !== '' || startDate !== '' || endDate !== '';
+    overdueOnly || season.length > 0 || classType.length > 0 || bucket.length > 0 || itemId !== '' || startDate !== '' || endDate !== '';
 
   const onSortChange = (descriptor: SortDescriptor) => {
     patch({ sortBy: String(descriptor.column), sortOrder: descriptor.direction === 'ascending' ? 'asc' : 'desc' }, false);
@@ -285,6 +297,14 @@ export default function RecordsListPage() {
             <SelectItem key={b}>{b}</SelectItem>
           ))}
         </Select>
+        <Button
+          variant={overdueOnly ? 'solid' : 'flat'}
+          color={overdueOnly ? 'danger' : 'default'}
+          aria-pressed={overdueOnly}
+          onPress={() => patch({ overdue: overdueOnly ? null : '1' })}
+        >
+          {`Overdue (${overdueCount})`}
+        </Button>
         <Input
           aria-label="Item ID"
           placeholder="Search item…"
@@ -335,6 +355,7 @@ export default function RecordsListPage() {
             const status = getStatusChip(record.status);
             const crit = getCriticalityChip(record.criticality as string);
             const type = getRecordTypeChip(record.record_type);
+            const overdue = getOverdueChip(record.overdue);
             return (
               <TableRow key={record.record_id} className="cursor-pointer">
                 <TableCell>
@@ -347,9 +368,16 @@ export default function RecordsListPage() {
                 </TableCell>
                 <TableCell>{record.title || '—'}</TableCell>
                 <TableCell>
-                  <Chip size="sm" color={status.color} variant="flat">
-                    {status.label}
-                  </Chip>
+                  <div className="flex flex-wrap items-center gap-1">
+                    <Chip size="sm" color={status.color} variant="flat">
+                      {status.label}
+                    </Chip>
+                    {overdue && (
+                      <Chip size="sm" color={overdue.color} variant="flat">
+                        {overdue.label}
+                      </Chip>
+                    )}
+                  </div>
                 </TableCell>
                 <TableCell>
                   <Chip size="sm" color={crit.color} variant="flat">

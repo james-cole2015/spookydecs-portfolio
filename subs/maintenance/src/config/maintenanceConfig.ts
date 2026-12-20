@@ -19,6 +19,15 @@ export type Season = 'Halloween' | 'Christmas' | 'Shared';
 export type Frequency = 'annual' | 'seasonal' | 'quarterly' | 'monthly' | 'pre_season' | 'post_season';
 export type ScheduleStatus = 'upcoming' | 'due' | 'overdue' | 'completed_pending_next';
 
+/** Read-time overdue info computed by the maintenance API (C1). Never recompute client-side. */
+export interface OverdueInfo {
+  days_overdue: number;
+  bucket?: string;
+  bucket_end?: string;
+  grace_days?: number;
+  criticality?: Criticality;
+}
+
 export interface MaintenanceRecord {
   record_id: string;
   item_id: string;
@@ -27,6 +36,7 @@ export interface MaintenanceRecord {
   title?: string;
   description?: string;
   criticality?: Criticality;
+  overdue?: OverdueInfo | null;
   category?: string;
   total_cost?: number;
   estimated_cost?: number;
@@ -121,6 +131,13 @@ export function getStatusChip(status?: string): { label: string; color: ChipColo
   return map[status ?? ''] ?? { label: status ?? 'Unknown', color: 'default' };
 }
 
+/** Overdue chip (C5a). Returns null when the record is not overdue. */
+export function getOverdueChip(overdue?: OverdueInfo | null): { label: string; color: ChipColor } | null {
+  if (!overdue) return null;
+  const n = overdue.days_overdue;
+  return { label: `Overdue (${n} ${n === 1 ? 'day' : 'days'})`, color: 'danger' };
+}
+
 export function getCriticalityChip(criticality?: string | null): { label: string; color: ChipColor } {
   if (!criticality || criticality === 'null') return { label: 'None', color: 'default' };
   const map: Record<string, { label: string; color: ChipColor }> = {
@@ -193,14 +210,12 @@ export function formatDateTime(isoString?: string): string {
 }
 
 /**
- * Format a date_scheduled value, which may be a season bucket string
- * ("2026 Halloween") or a legacy ISO date string.
+ * Format a date_scheduled value: a season bucket string ("2026 Halloween"), shown as-is.
+ * Legacy ISO values no longer exist (#877); empty reads "Not scheduled".
  */
 export function formatScheduledDate(value?: string): string {
   if (!value) return 'Not scheduled';
-  const parsed = new Date(value);
-  if (isNaN(parsed.getTime())) return value;
-  return parsed.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+  return value;
 }
 
 export function formatCurrency(amount?: number | null): string {
@@ -428,6 +443,18 @@ export function getBucketForDate(date: Date = new Date()): string {
   return `${date.getFullYear()} ${type}`;
 }
 
+const BUCKET_RE = /^\d{4} (Off-Season|Halloween|Christmas)$/;
+
+/**
+ * Strict season-bucket check (#877), mirrors maint_dates.is_valid_bucket: the full string
+ * must be "{YYYY} Off-Season|Halloween|Christmas", case-sensitive, no surrounding whitespace.
+ * (JS `$` without the m flag matches only at end of input, so a trailing newline fails,
+ * matching Python's \Z.)
+ */
+export function isValidBucket(value: unknown): value is string {
+  return typeof value === 'string' && BUCKET_RE.test(value);
+}
+
 /** The season bucket we are currently in, per today's calendar date. */
 export function getCurrentBucket(): string {
   return getBucketForDate(new Date());
@@ -437,19 +464,34 @@ export function getCurrentBucket(): string {
  * Sortable rank for a season bucket, so buckets can be compared across years.
  * Returns null when the value is absent or can't be placed on the timeline —
  * callers should treat null as "not scheduled" rather than coercing it.
- * Legacy ISO date_scheduled values (pre-bucket records) are ranked by the bucket
- * their date falls in.
+ * Only strict buckets (isValidBucket) are placeable; ISO or malformed values return null (#877).
  */
 export function bucketRank(value?: string): number | null {
-  if (!value) return null;
+  if (!isValidBucket(value)) return null;
   const [yearPart, ...typeParts] = value.split(' ');
-  const year = parseInt(yearPart, 10);
   const type = typeParts.join(' ');
-  if (!isNaN(year) && type in SEASON_TYPE_ORDER) return year * 3 + SEASON_TYPE_ORDER[type];
+  if (!(type in SEASON_TYPE_ORDER)) return null;
+  return parseInt(yearPart, 10) * 3 + SEASON_TYPE_ORDER[type];
+}
 
-  const parsed = new Date(value);
-  if (!isNaN(parsed.getTime())) return bucketRank(getBucketForDate(parsed));
-  return null;
+export type RecordClass = 'current' | 'upcoming' | 'completed' | 'unscheduled' | 'cancelled';
+
+/**
+ * Shared Current/Upcoming classifier (C3) used by /records and item detail.
+ * Open work (scheduled | in_progress) is placed by its season bucket only, never by
+ * status: a bucket at or before the current one is Current (this includes past-bucket
+ * overdue and in-grace records); a later bucket is Upcoming (even if in_progress).
+ * Open work whose date_scheduled can't be placed is 'unscheduled' (All tab only).
+ */
+export function classifyRecord(
+  record: Pick<MaintenanceRecord, 'status' | 'date_scheduled'>,
+  currentRank: number | null,
+): RecordClass {
+  if (record.status === 'completed') return 'completed';
+  if (record.status === 'cancelled') return 'cancelled';
+  const rank = bucketRank(record.date_scheduled);
+  if (rank === null || currentRank === null) return 'unscheduled';
+  return rank <= currentRank ? 'current' : 'upcoming';
 }
 
 /**

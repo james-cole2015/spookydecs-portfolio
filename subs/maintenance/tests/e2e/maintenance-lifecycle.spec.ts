@@ -74,7 +74,7 @@ test('maintenance lifecycle: create repair → perform repair → item updated (
 /** Creates an open critical repair through the API and waits for the items consumer to flag the item. */
 async function createFlaggedRepair(api: any, itemId: string, title: string): Promise<string> {
   const res = await api('POST', '/admin/maintenance-records', {
-    item_id: itemId, record_type: 'repair', category: 'replacement', status: 'scheduled',
+    item_id: itemId, record_type: 'repair', category: 'replacement', status: 'scheduled', date_scheduled: `${new Date().getFullYear()} Off-Season`, 
     criticality: 'critical', title, performed_by: 'e2e-suite',
   });
   const rec = res.data?.record ?? res.data ?? res.body;

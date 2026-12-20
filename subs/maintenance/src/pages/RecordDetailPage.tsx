@@ -27,6 +27,7 @@ import {
   formatCurrency,
   formatScheduledDate,
   getStatusChip,
+  getOverdueChip,
   getCriticalityChip,
   getRecordTypeChip,
   getCategoryLabel,
@@ -104,6 +105,7 @@ export default function RecordDetailPage() {
   if (error || !record) return <ErrorState message="The maintenance record could not be found." />;
 
   const status = getStatusChip(record.status);
+  const overdue = getOverdueChip(record.overdue);
   const crit = getCriticalityChip(record.criticality as string);
   const type = getRecordTypeChip(record.record_type);
   const isInspection = record.record_type === 'inspection';
@@ -128,6 +130,11 @@ export default function RecordDetailPage() {
             <Chip size="sm" color={status.color} variant="flat">
               {status.label}
             </Chip>
+            {overdue && (
+              <Chip size="sm" color={overdue.color} variant="flat">
+                {overdue.label}
+              </Chip>
+            )}
             <Chip size="sm" color={crit.color} variant="flat">
               {crit.label}
             </Chip>

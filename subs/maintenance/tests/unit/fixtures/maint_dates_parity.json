@@ -209,11 +209,11 @@
     },
     {
       "value": "2026-08-15T00:00:00",
-      "expected": "2026-08-31"
+      "expected": null
     },
     {
       "value": "2026-09-10T00:00:00",
-      "expected": "2026-10-31"
+      "expected": null
     },
     {
       "value": "garbage",
@@ -223,5 +223,23 @@
       "value": "",
       "expected": null
     }
-  ]
+  ],
+  "is_valid_bucket": {
+    "valid": [
+      "2026 Off-Season",
+      "2026 Halloween",
+      "2026 Christmas"
+    ],
+    "invalid": [
+      "2026-08-15",
+      "2026 halloween",
+      " 2026 Halloween",
+      "2026 Shared",
+      "2026 Foo",
+      "26 Halloween",
+      "",
+      null,
+      12345
+    ]
+  }
 }

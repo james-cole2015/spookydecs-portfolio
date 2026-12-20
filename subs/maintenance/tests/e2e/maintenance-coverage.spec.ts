@@ -37,7 +37,7 @@ test('maintenance: perform an inspection that requires maintenance → follow-up
 test('maintenance: edit a record through RecordFormPage and view it on the item and records pages', async ({ page, maint }) => {
   const { api } = maint;
   const item = await createSentinelItem(api, 'edit');
-  const rec = await createSentinelRecord(api, item.id);
+  const rec = await createSentinelRecord(api, item.id, { date_scheduled: '2030 Halloween' });
   const edited = `${sentinelName('edited')}`;
 
   await page.goto(`/${item.id}/${rec.record_id}/edit`);
@@ -51,7 +51,7 @@ test('maintenance: edit a record through RecordFormPage and view it on the item 
 
   await test.step('Item page lists the record', async () => {
     await page.goto(`/${item.id}`);
-    await page.getByRole('tab', { name: /Upcoming/ }).click(); // scheduled records live under Upcoming
+    await page.getByRole('tab', { name: /Upcoming/ }).click(); // future-bucket open records live under Upcoming (classifyRecord)
     await expect(page.getByText(edited).first()).toBeVisible();
   });
   await test.step('Records, Items and Landing views render', async () => {
