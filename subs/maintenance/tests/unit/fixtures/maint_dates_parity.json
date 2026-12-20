@@ -45,27 +45,6 @@
       "expected": "2027-04-01"
     },
     {
-      "frequency": "quarterly",
-      "from_date": "2026-01-31",
-      "season": null,
-      "task_type": "inspection",
-      "expected": "2026-04-30"
-    },
-    {
-      "frequency": "monthly",
-      "from_date": "2026-01-31",
-      "season": null,
-      "task_type": "inspection",
-      "expected": "2026-02-28"
-    },
-    {
-      "frequency": "monthly",
-      "from_date": "2026-05-15",
-      "season": null,
-      "task_type": "cleaning",
-      "expected": "2026-06-15"
-    },
-    {
       "frequency": "seasonal",
       "from_date": "2030-03-01",
       "season": "Halloween",

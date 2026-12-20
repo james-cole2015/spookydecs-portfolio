@@ -16,7 +16,7 @@ export type RecordType = 'repair' | 'maintenance' | 'inspection';
 export type RecordStatus = 'scheduled' | 'in_progress' | 'completed' | 'cancelled';
 export type Criticality = 'low' | 'medium' | 'high' | 'critical' | null;
 export type Season = 'Halloween' | 'Christmas' | 'Shared';
-export type Frequency = 'annual' | 'seasonal' | 'quarterly' | 'monthly' | 'pre_season' | 'post_season';
+export type Frequency = 'annual' | 'seasonal' | 'pre_season' | 'post_season';
 export type ScheduleStatus = 'upcoming' | 'due' | 'overdue' | 'completed_pending_next';
 
 /** Read-time overdue info computed by the maintenance API (C1). Never recompute client-side. */
@@ -313,12 +313,6 @@ export function calculateNextDueDate(
 
   let nextDate: Date;
   switch (frequency) {
-    case 'quarterly':
-      nextDate = addMonths(date, 3);
-      break;
-    case 'monthly':
-      nextDate = addMonths(date, 1);
-      break;
     case 'seasonal':
       nextDate = roll((y) => getSeasonalDueDate(season, y, isInspection));
       break;
@@ -328,7 +322,7 @@ export function calculateNextDueDate(
     case 'post_season':
       nextDate = roll((y) => new Date(y, 3, 1));
       break;
-    default: // annual and unknown frequencies
+    default: // annual and unknown frequencies (incl. legacy monthly/quarterly, dropped in #862)
       nextDate = addMonths(date, 12);
   }
 
@@ -353,6 +347,7 @@ export function formatFrequency(frequency?: string, season: string | null = null
   const map: Record<string, string> = {
     annual: 'Annual',
     seasonal: season ? `Seasonal (${season})` : 'Seasonal',
+    // Legacy (dropped in #862): kept so existing templates still render a readable label.
     quarterly: 'Quarterly',
     monthly: 'Monthly',
     pre_season: season ? `Pre-Season (${season})` : 'Pre-Season',
@@ -582,8 +577,6 @@ export function getFrequencyOptions(): Option[] {
   return [
     { value: 'annual', label: 'Annual' },
     { value: 'seasonal', label: 'Seasonal' },
-    { value: 'quarterly', label: 'Quarterly' },
-    { value: 'monthly', label: 'Monthly' },
     { value: 'pre_season', label: 'Pre-Season' },
     { value: 'post_season', label: 'Post-Season' },
   ];
