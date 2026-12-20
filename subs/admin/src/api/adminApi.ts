@@ -9,6 +9,7 @@
 import type {
   InspectorStats,
   ItemSearchText,
+  MaintenanceOverdueSummary,
   SearchItem,
   SubStats,
   SubdomainUrls,
@@ -59,6 +60,32 @@ export async function fetchInspectorStats(): Promise<InspectorStats | null> {
 
   if (!result.success) {
     throw new Error(result.error || 'Failed to fetch inspector stats');
+  }
+
+  return result.data;
+}
+
+/** Fetch the maintenance overdue summary (#840 / C1). Throws on failure so the caller can degrade per-section. */
+export async function fetchMaintenanceOverdueSummary(): Promise<MaintenanceOverdueSummary | null> {
+  const config = await window.SpookyConfig.get();
+
+  const response = await fetch(`${config.API_ENDPOINT}/admin/maintenance-records/overdue-summary`, {
+    headers: buildHeaders(),
+  });
+
+  if (response.status === 401) {
+    await redirectToLogin();
+    return null;
+  }
+
+  if (!response.ok) {
+    throw new Error(`Failed to fetch maintenance overdue summary: ${response.status}`);
+  }
+
+  const result = await response.json();
+
+  if (!result.success) {
+    throw new Error(result.error || 'Failed to fetch maintenance overdue summary');
   }
 
   return result.data;

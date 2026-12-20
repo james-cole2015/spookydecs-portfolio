@@ -201,6 +201,13 @@ export interface InspectorStats {
   total_open?: number;
 }
 
+/** GET /admin/maintenance-records/overdue-summary `data` (#873). */
+export interface MaintenanceOverdueSummary {
+  records: { count: number };
+  items: { count: number };
+  critical_repairs: { records: number; items: number };
+}
+
 export interface WorkbenchSeasonStats {
   active?: number;
   scheduled?: number;
