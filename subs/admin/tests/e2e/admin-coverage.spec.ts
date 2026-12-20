@@ -22,36 +22,35 @@ test('admin: dashboard renders live stats; About renders; unknown routes fall ba
 
   await test.step('Action Center — Inspector tiles match the inspector stats API', async () => {
     const section = page.locator('section').filter({ hasText: 'Inspector' }).first();
-    await expect(section.getByText('Data Quality and Readiness')).toBeVisible();
+    await expect(section.getByText('Data quality and readiness')).toBeVisible();
     const open = section.locator('div').filter({ has: page.getByText('Open', { exact: true }) }).filter({ hasText: /^\d+Open$/ }).first();
     await expect(open).toContainText(String(inspector?.data?.total_open ?? inspector?.total_open ?? 0));
   });
 
-  await test.step('Action Center — Workbench section shows the current season and its three counters; season chips switch', async () => {
+  await test.step('Action Center — Workbench section shows the current season and its three counters; no season filter', async () => {
     await expect(page.getByText('Workbench').first()).toBeVisible();
     for (const label of ['Active', 'Scheduled', 'Overdue · all seasons']) await expect(page.getByText(label, { exact: true }).first()).toBeVisible();
     await expect(page.getByText('Completed (90d)')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Halloween' })).toHaveCount(0);
     expect(wb, 'workbench stats resolved').toBeTruthy();
   });
 
-  await test.step('Action Center — Maintenance section: two stats match the overdue-summary API; Overdue tile ignores season pills', async () => {
+  await test.step('Action Center — Maintenance section: two stats match the overdue-summary API; Overdue tile is all-seasons', async () => {
     const sum = (await api('GET', '/admin/maintenance-records/overdue-summary')).data;
     const d = sum?.data ?? sum;
-    const section = page.locator('section').filter({ hasText: 'Maintenance — Work Needing Action' }).first();
+    const section = page.locator('section').filter({ hasText: 'Work needing action' }).first();
     await expect(section).toBeVisible();
     await expect(section).not.toContainText('Inspector');
     await expect(section.getByText('Overdue records', { exact: true })).toBeVisible();
-    await expect(section.getByText(/Open critical repairs/)).toBeVisible();
+    await expect(section.getByText('Critical repairs', { exact: true })).toBeVisible();
     await expect(section.getByText('Items with overdue', { exact: false })).toHaveCount(0);
     await expect(section.locator('dd').nth(0)).toHaveText(String(d.records.count));
     await expect(section.locator('dd').nth(1)).toHaveText(String(d.critical_repairs.records));
     const wbSection = page.locator('section').filter({ hasText: 'Overdue · all seasons' }).first();
     const tile = wbSection.locator('div').filter({ hasText: /^\d+Overdue · all seasons$/ }).first();
     await expect(tile).toContainText(String(d.records.count));
-    await wbSection.getByText('Halloween', { exact: true }).click();
-    await expect(tile).toContainText(String(d.records.count));
-    if (d.records.count > 0) await expect(wbSection.getByRole('link', { name: /View overdue/ })).toHaveAttribute('href', /\/records\?tab=current&overdue=1$/);
-    else await expect(wbSection.getByText('No overdue work')).toBeVisible();
+    await expect(page.getByRole('link', { name: /View overdue/ })).toHaveCount(0);
+    if (d.records.count === 0) await expect(wbSection.getByText('No overdue work')).toBeVisible();
   });
 
   await test.step('System Map — a tile per sub; Items shows the live total from /stats/items', async () => {
