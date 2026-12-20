@@ -49,10 +49,16 @@ export function StatRow({ stats, onPanel = false, className = '', layout = 'row'
               {s.value}
             </dd>
             <dt className={`order-last text-tiny ${onPanel ? 'text-primary-200' : 'text-default-500'}`}>
-              {s.tone && (
-                <span aria-hidden="true" className={`mr-1.5 inline-block h-2 w-2 rounded-full align-middle ${DOT[s.tone]}`} />
-              )}
-              {s.label}
+              {/* Label text is what centers under the number; the dot hangs off its left edge. */}
+              <span className="relative inline-block">
+                {s.tone && (
+                  <span
+                    aria-hidden="true"
+                    className={`absolute right-full top-1 mr-1.5 h-2 w-2 rounded-full ${DOT[s.tone]}`}
+                  />
+                )}
+                {s.label}
+              </span>
             </dt>
           </div>
         ))}
