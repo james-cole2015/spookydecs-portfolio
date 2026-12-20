@@ -22,6 +22,8 @@ export interface FileDropModalProps {
   isOpen: boolean;
   /** Max files accepted (excess is trimmed with the earliest kept). Default unlimited. */
   maxFiles?: number;
+  /** Also offer/accept PDFs (receipt pickers; converted to JPEG by `normalizeUploadFiles`, #856). */
+  acceptPdf?: boolean;
   /** Called with the chosen files when the user continues. */
   onConfirm: (files: File[]) => void;
   /** Called on cancel/dismiss. */
@@ -32,15 +34,16 @@ export interface FileDropModalProps {
 // File with an empty `type`, which would otherwise be silently dropped here before
 // `normalizeUploadFiles` gets the chance to transcode it to JPEG (#533).
 const isImage = (f: File) => f.type.startsWith('image/') || /\.(heic|heif)$/i.test(f.name);
+const isPdf = (f: File) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name);
 
-export function FileDropModal({ isOpen, maxFiles, onConfirm, onCancel }: FileDropModalProps) {
+export function FileDropModal({ isOpen, maxFiles, acceptPdf, onConfirm, onCancel }: FileDropModalProps) {
   const [files, setFiles] = useState<File[]>([]);
   const [dragging, setDragging] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const addFiles = useCallback(
     (incoming: File[]) => {
-      const images = incoming.filter(isImage);
+      const images = incoming.filter((f) => isImage(f) || (acceptPdf && isPdf(f)));
       setFiles((prev) => {
         const next = [...prev, ...images];
         return maxFiles != null ? next.slice(0, maxFiles) : next;
@@ -93,14 +96,14 @@ export function FileDropModal({ isOpen, maxFiles, onConfirm, onCancel }: FileDro
             }`}
           >
             <UploadCloud size={32} />
-            <span className="text-small font-medium">Drag &amp; drop images here</span>
+            <span className="text-small font-medium">Drag &amp; drop {acceptPdf ? 'images or PDFs' : 'images'} here</span>
             <span className="text-tiny text-default-400">or click to browse</span>
           </button>
 
           <input
             ref={inputRef}
             type="file"
-            accept="image/*,.heic,.heif"
+            accept={acceptPdf ? 'image/*,.heic,.heif,application/pdf,.pdf' : 'image/*,.heic,.heif'}
             multiple={maxFiles !== 1}
             hidden
             onChange={(e) => {

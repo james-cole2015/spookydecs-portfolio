@@ -1,12 +1,10 @@
-// Landing hub — Items + Create Item, plus a real Maintenance count and an
-// inert Inventory & Stock Stats placeholder, woven into each card's
-// description. Card anatomy mirrors the storage sub's hub (icon badge +
-// CardHeader/CardBody) — the fleet's canonical landing-page pattern.
+// Landing hub — shared HeroBanner (stat row from the counts already fetched) plus
+// ActionRows for Items, Create, Maintenance (live flagged chip) and a disabled Stats row (#742).
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Card, CardHeader, CardBody } from '@heroui/react';
-import { Boxes, Plus, Wrench, BarChart3, type LucideIcon } from 'lucide-react';
-import { PageHeader, ErrorState, Typography } from '@spookydecs/ui';
+import { Chip } from '@heroui/react';
+import { Boxes, Plus, Wrench, BarChart3 } from 'lucide-react';
+import { HeroBanner, ActionRow, ErrorState, type StatItem } from '@spookydecs/ui';
 import { fetchAllItems } from '../api/itemsApi';
 import { CLASS_HIERARCHY } from '../config/itemsConfig';
 
@@ -17,14 +15,6 @@ interface Counts {
 }
 
 const EMPTY: Counts = { total: 0, byClass: {}, flagged: 0 };
-
-interface HubCard {
-  id: string;
-  icon: LucideIcon;
-  title: string;
-  description: string;
-  route: string;
-}
 
 export default function LandingPage() {
   const navigate = useNavigate();
@@ -53,68 +43,50 @@ export default function LandingPage() {
     return <ErrorState message={error} onRetry={load} />;
   }
 
-  const classBreakdown = Object.keys(CLASS_HIERARCHY)
-    .map((cls) => `${counts.byClass[cls] ?? 0} ${cls}`)
-    .join(' · ');
-
-  const CARDS: HubCard[] = [
-    {
-      id: 'items',
-      icon: Boxes,
-      title: 'Items',
-      description: `${counts.total} total item${counts.total !== 1 ? 's' : ''} — ${classBreakdown}.`,
-      route: '/items',
-    },
-    {
-      id: 'create',
-      icon: Plus,
-      title: 'Create Item',
-      description: 'Add a new item to the inventory.',
-      route: '/create',
-    },
-    {
-      id: 'maintenance',
-      icon: Wrench,
-      title: 'Maintenance & Repairs',
-      description:
-        counts.flagged > 0
-          ? `${counts.flagged} item${counts.flagged !== 1 ? 's' : ''} currently flagged for inspection or repair.`
-          : 'No items currently flagged for inspection or repair.',
-      route: '/items?maintenance=needs_repair',
-    },
-    {
-      id: 'stats',
-      icon: BarChart3,
-      title: 'Inventory & Stock Stats',
-      description: 'Coming soon — counts and breakdowns across class, season, and status.',
-      route: '',
-    },
+  const stats: StatItem[] = [
+    { label: 'Total items', value: counts.total },
+    ...Object.keys(CLASS_HIERARCHY).map((cls) => ({ label: `${cls}s`, value: counts.byClass[cls] ?? 0 })),
+    { label: 'Flagged', value: counts.flagged, tone: counts.flagged > 0 ? ('warning' as const) : ('success' as const) },
   ];
 
   return (
-    <div>
-      <PageHeader title="Items" subtitle="Manage decorations, lights, and accessories across all seasons." />
-      <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2">
-        {CARDS.map((card) => (
-          <Card
-            key={card.id}
-            isPressable={!!card.route}
-            isHoverable={!!card.route}
-            shadow="md"
-            onPress={card.route ? () => navigate(card.route) : undefined}
-            className="bg-content1"
-          >
-            <CardHeader className="flex items-center gap-3 pb-0">
-              <span className="flex h-11 w-11 items-center justify-center rounded-lg bg-secondary/15 text-secondary">
-                <card.icon size={22} />
-              </span>
-              <Typography type="h5" className="text-foreground">{card.title}</Typography>
-            </CardHeader>
-            <CardBody>
-              <Typography type="body-sm" className="text-default-500">{card.description}</Typography>
-            </CardBody>
-          </Card>
-        ))}
+    <div className="flex flex-col gap-6">
+      <HeroBanner
+        title="Items"
+        description="Manage decorations, lights, and accessories across all seasons."
+        stats={stats}
+        centered
+      />
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+        <ActionRow
+          Icon={Boxes}
+          title="Items"
+          description="Browse, search and filter the full inventory."
+          onPress={() => navigate('/items')}
+        />
+        <ActionRow
+          Icon={Plus}
+          title="Create Item"
+          description="Add a new item to the inventory."
+          onPress={() => navigate('/create')}
+        />
+        <ActionRow
+          Icon={Wrench}
+          title="Maintenance & Repairs"
+          description="Items flagged for inspection or repair."
+          onPress={() => navigate('/items?maintenance=needs_repair')}
+          trailing={
+            <Chip size="sm" variant="flat" color={counts.flagged > 0 ? 'warning' : 'success'}>
+              {counts.flagged > 0 ? `${counts.flagged} flagged` : 'All clear'}
+            </Chip>
+          }
+        />
+        <ActionRow
+          Icon={BarChart3}
+          title="Inventory & Stock Stats"
+          description="Coming soon — counts and breakdowns across class, season, and status."
+          isDisabled
+        />
       </div>
     </div>
   );

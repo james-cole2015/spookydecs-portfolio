@@ -13,6 +13,9 @@
 import { spawnSync } from 'node:child_process';
 
 export const API_HOST = 'https://miinu7boec.execute-api.us-east-2.amazonaws.com';
+// The dev stage lives on its own API (sd_*_dev functions, #810); prod and demo stay on API_HOST.
+export const DEV_API_BASE = 'https://is7zzkvz4f.execute-api.us-east-2.amazonaws.com/dev';
+export const apiBaseFor = (stage) => (stage === 'dev' ? DEV_API_BASE : `${API_HOST}/${stage}`);
 export const AWS_REGION = 'us-east-2';
 export const SENTINEL_YEAR = 2030;
 export const SEASON_CODES = { Halloween: 'HAL', Christmas: 'CHR' };
@@ -28,7 +31,7 @@ export function sentinelDeploymentId(season) {
 
 /** Minimal REST client bound to a token + stage — mirrors lifecycle.e2e.mjs's `api()`. */
 export function makeApiClient({ token, stage = 'dev' }) {
-  const base = `${API_HOST}/${stage}`;
+  const base = apiBaseFor(stage);
   return async function api(method, path, body) {
     const res = await fetch(`${base}${path}`, {
       method,

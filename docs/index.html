@@ -644,7 +644,7 @@
         <div class="highlight-card">
           <div class="highlight-icon">🌍</div>
           <h4 class="highlight-title">Multi-Environment Parity</h4>
-          <p class="highlight-desc">Dev, prod, and an isolated always-on demo mirror each other — separate CloudFront distributions, Cognito groups, API Gateway stages, and DynamoDB tables, with a shared asset CDN across all three.</p>
+          <p class="highlight-desc">Dev, prod, and an isolated always-on demo mirror each other — separate CloudFront distributions, Cognito groups, API Gateway stages, and DynamoDB tables, with a shared asset CDN across all three. Dev goes further: it runs on its own API and its own copy of the Lambda fleet, so a dev deploy or a bad test write can only ever reach dev data. Releases are promoted by git through scripted gates — sync guard, drift check, and a green-deploy check — never by copying code, and an automated parity check keeps the dev API and its functions from drifting from prod.</p>
         </div>
 
         <div class="highlight-card">

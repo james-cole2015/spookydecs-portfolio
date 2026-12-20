@@ -21,6 +21,9 @@ import { spawnSync } from 'node:child_process';
 // ---------------------------------------------------------------------------
 
 const API_HOST = 'https://miinu7boec.execute-api.us-east-2.amazonaws.com';
+// The dev stage lives on its own API (sd_*_dev functions, #810); prod and demo stay on API_HOST.
+const DEV_API_BASE = 'https://is7zzkvz4f.execute-api.us-east-2.amazonaws.com/dev';
+const apiBaseFor = (stage) => (stage === 'dev' ? DEV_API_BASE : `${API_HOST}/${stage}`);
 const AWS_REGION = 'us-east-2';
 
 /** Default sentinel year: inside DEPLOYMENT_CONFIG's 2023..2030 range, never a real season. */
@@ -99,7 +102,7 @@ function parseArgs(argv) {
 const ARGS = parseArgs(process.argv.slice(2));
 const SENTINEL_YEAR = ARGS.year;
 const TOKEN = process.env.SD_TOKEN;
-const BASE = `${API_HOST}/${ARGS.stage}`;
+const BASE = apiBaseFor(ARGS.stage);
 const DEPLOYMENT_ID = ARGS.season ? `DEP-${SEASON_CODES[ARGS.season]}-${SENTINEL_YEAR}` : null;
 
 function die(msg) {
@@ -195,7 +198,7 @@ function authHeaders() {
  * can compare two stages from a single process without a second harness invocation.
  */
 async function api(method, path, body, { stage = ARGS.stage } = {}) {
-  const base = stage === ARGS.stage ? BASE : `${API_HOST}/${stage}`;
+  const base = stage === ARGS.stage ? BASE : apiBaseFor(stage);
   const res = await fetch(`${base}${path}`, {
     method,
     headers: authHeaders(),

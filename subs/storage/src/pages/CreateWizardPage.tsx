@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Card, CardBody, Button, Chip } from '@heroui/react';
+import { Card, CardBody, Button, Tabs, Tab } from '@heroui/react';
 import type { ReactNode } from 'react';
-import { Plus, Package, FileBox, Boxes, Camera, ArrowLeft, ArrowRight, Save } from 'lucide-react';
+import { Package, FileBox, Boxes, Camera, ArrowLeft, ArrowRight, Save, Check } from 'lucide-react';
 import { storageAPI, photosAPI } from '../api/storageApi';
 import STORAGE_CONFIG from '../config/storageConfig';
 import { Breadcrumbs, PageHeader, Typography, useAuth } from '@spookydecs/ui';
 import { StorageForm, validateForm, type FormData } from '../components/StorageForm';
+import { Stepper } from '../components/Stepper';
 import { useToast, usePhotoUpload } from '@spookydecs/ui';
 
 type ClassType = 'Tote' | 'Self';
@@ -29,7 +30,7 @@ export default function CreateWizardPage() {
     return (
       <div>
         <Breadcrumbs crumbs={[{ label: 'Storage', to: '/' }, { label: 'Create' }]} />
-        <PageHeader title="Create Storage Unit" icon={<Plus size={26} />} />
+        <PageHeader title="Create Storage" />
         <p className="text-danger">You do not have permission to create storage units.</p>
       </div>
     );
@@ -121,77 +122,63 @@ export default function CreateWizardPage() {
   }
 
   return (
-    <div>
+    <div className="mx-auto w-full max-w-3xl">
       <Breadcrumbs crumbs={[{ label: 'Storage', to: '/' }, { label: 'Totes', to: '/storage' }, { label: 'Create' }]} />
       <PageHeader
-        title="Create Storage Unit"
-        icon={<Plus size={26} />}
+        title="Create Storage"
+        subtitle="Add a unit to the inventory."
         actions={<Button variant="light" onPress={() => navigate('/storage')}>Cancel</Button>}
       />
 
-      <div className="mb-6 flex items-center gap-2 text-sm">
-        {['Type', 'Details', 'Review'].map((label, i) => {
-          const n = i + 1;
-          return (
-            <Chip key={label} variant={step === n ? 'solid' : 'flat'} color={step >= n ? 'secondary' : 'default'}>
-              {step > n ? '✓ ' : `${n}. `}
-              {label}
-            </Chip>
-          );
-        })}
-      </div>
+      <Stepper steps={['Type', 'Details', 'Review']} current={step} />
 
       {step === 1 && (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <TypeCard
-            testId="create-type-tote"
-            icon={<Package size={28} />}
-            title="Tote"
-            description="Standardized container for multiple items."
-            selected={type === 'Tote'}
-            onPress={() => selectType('Tote')}
-          />
-          <TypeCard
-            testId="create-type-self"
-            icon={<FileBox size={28} />}
-            title="Self-Contained"
-            description="An item stored in its original box."
-            selected={type === 'Self'}
-            onPress={() => selectType('Self')}
-          />
-        </div>
+        <Card shadow="md" className="bg-content1">
+          <CardBody className="gap-4 p-5">
+            <PanelHead title="What are you storing in?" sub="This sets how items are packed and labeled." />
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <TypeCard
+                testId="create-type-tote"
+                icon={<Package size={19} />}
+                title="Tote"
+                description="A shared container that holds many items."
+                selected={type === 'Tote'}
+                onPress={() => selectType('Tote')}
+              />
+              <TypeCard
+                testId="create-type-self"
+                icon={<FileBox size={19} />}
+                title="Self-Contained"
+                description="An item stored in its original box."
+                selected={type === 'Self'}
+                onPress={() => selectType('Self')}
+              />
+            </div>
+          </CardBody>
+        </Card>
       )}
 
       {step === 2 && type && (
         <Card shadow="md" className="bg-content1">
-          <CardBody className="gap-4">
-            <Typography type="h5" className="text-foreground">
-              {type === 'Tote' ? 'Tote' : 'Self-Contained Unit'} details
-            </Typography>
+          <CardBody className="gap-4 p-5">
+            <PanelHead
+              title={`${type === 'Tote' ? 'Tote' : 'Self-Contained Unit'} details`}
+              sub="The ID is generated from season and type."
+            />
             {type === 'Tote' && (
-              <div className="flex items-center gap-2">
-                <Chip
-                  variant={!isSupplyTote ? 'solid' : 'flat'}
-                  color={!isSupplyTote ? 'secondary' : 'default'}
-                  className="cursor-pointer"
-                  onClick={() => setIsSupplyTote(false)}
-                  startContent={<Package size={14} />}
-                >
-                  Items
-                </Chip>
-                <Chip
-                  variant={isSupplyTote ? 'solid' : 'flat'}
-                  color={isSupplyTote ? 'secondary' : 'default'}
-                  className="cursor-pointer"
-                  onClick={() => setIsSupplyTote(true)}
-                  startContent={<Boxes size={14} />}
-                >
-                  Supplies
-                </Chip>
-              </div>
+              <Tabs
+                size="sm"
+                aria-label="Tote contents"
+                selectedKey={isSupplyTote ? 'supplies' : 'items'}
+                onSelectionChange={(k) => setIsSupplyTote(k === 'supplies')}
+                className="self-start"
+              >
+                <Tab key="items" title={<span className="flex items-center gap-1.5"><Package size={14} />Items</span>} />
+                <Tab key="supplies" title={<span className="flex items-center gap-1.5"><Boxes size={14} />Supplies</span>} />
+              </Tabs>
             )}
             <StorageForm classType={type} data={data} errors={errors} onChange={setData} />
-            <div className="flex justify-between">
+            <div className="flex items-center justify-between border-t border-divider pt-4">
               <Button variant="light" startContent={<ArrowLeft size={18} />} onPress={() => setStep(1)}>Back</Button>
               <Button color="primary" endContent={<ArrowRight size={18} />} onPress={goReview} data-testid="create-review-submit">Review</Button>
             </div>
@@ -201,13 +188,15 @@ export default function CreateWizardPage() {
 
       {step === 3 && type && (
         <Card shadow="md" className="bg-content1">
-          <CardBody className="gap-4">
-            <Typography type="h5" className="text-foreground">Review &amp; photo</Typography>
+          <CardBody className="gap-4 p-5">
+            <PanelHead title="Review" sub="Check the details, then create the unit." />
             <div className="flex items-center gap-3">
               <Button variant="flat" startContent={<Camera size={18} />} onPress={handleUpload}>{photoIds.length ? 'Change photo' : 'Upload photo'}</Button>
-              {photoIds.length > 0 && <span className="text-success">✓ Photo uploaded</span>}
+              {photoIds.length > 0 && (
+                <span className="flex items-center gap-1 text-small text-success"><Check size={16} aria-hidden="true" />Photo uploaded</span>
+              )}
             </div>
-            <dl className="grid grid-cols-2 gap-3">
+            <dl className="grid grid-cols-1 gap-x-7 sm:grid-cols-2">
               <Review label="Generated ID" value={idPreview()} mono />
               <Review label="Type" value={type} />
               {type === 'Tote' && <Review label="Tote Contents" value={isSupplyTote ? 'Supplies' : 'Items'} />}
@@ -218,15 +207,24 @@ export default function CreateWizardPage() {
               {data.item_id && <Review label="Item" value={data.item_id} mono />}
               {data.general_notes && <Review label="Notes" value={data.general_notes} full />}
             </dl>
-            <div className="flex justify-between">
+            <div className="flex items-center justify-between border-t border-divider pt-4">
               <Button variant="light" startContent={<ArrowLeft size={18} />} onPress={() => setStep(2)}>Back</Button>
-              <Button color="primary" variant="shadow" startContent={<Save size={18} />} onPress={submit} isLoading={submitting} data-testid="create-submit">Create Storage Unit</Button>
+              <Button color="primary" startContent={<Save size={18} />} onPress={submit} isLoading={submitting} data-testid="create-submit">Create Storage Unit</Button>
             </div>
           </CardBody>
         </Card>
       )}
 
       {photoEditor}
+    </div>
+  );
+}
+
+function PanelHead({ title, sub }: { title: string; sub: string }) {
+  return (
+    <div>
+      <Typography type="h6" className="text-foreground">{title}</Typography>
+      <Typography type="body-sm" className="text-default-500">{sub}</Typography>
     </div>
   );
 }
@@ -250,19 +248,19 @@ function TypeCard({
     <Card
       isPressable
       isHoverable
-      shadow="md"
+      shadow="none"
       onPress={onPress}
       data-testid={testId}
-      className={`bg-content1 ${selected ? 'ring-2 ring-secondary' : ''}`}
+      className={`border-medium bg-content1 ${selected ? 'border-primary bg-primary/10' : 'border-default-200'}`}
     >
-      <CardBody className="flex flex-row items-center gap-4">
-        <span className="flex h-12 w-12 items-center justify-center rounded-lg bg-secondary/15 text-secondary">
+      <CardBody className="gap-1.5 p-4 text-left">
+        <span
+          className={`grid h-9 w-9 place-items-center rounded-medium ${selected ? 'bg-primary text-primary-foreground' : 'bg-default-100 text-default-500'}`}
+        >
           {icon}
         </span>
-        <div className="text-left">
-          <Typography type="h6" as="div" className="text-foreground">{title}</Typography>
-          <Typography type="body-sm" as="div" className="text-default-500">{description}</Typography>
-        </div>
+        <Typography type="body-sm" as="div" className="font-semibold text-foreground">{title}</Typography>
+        <Typography type="body-sm" as="div" className="text-default-500">{description}</Typography>
       </CardBody>
     </Card>
   );
@@ -270,9 +268,9 @@ function TypeCard({
 
 function Review({ label, value, mono, full }: { label: string; value?: string; mono?: boolean; full?: boolean }) {
   return (
-    <div className={full ? 'col-span-2' : ''}>
-      <dt className="text-xs uppercase tracking-wide text-default-500">{label}</dt>
-      <dd className={`text-foreground ${mono ? 'font-mono text-sm' : ''}`}>{value || '—'}</dd>
+    <div className={`flex items-baseline justify-between gap-4 border-b border-divider py-2 text-small ${full ? 'sm:col-span-2' : ''}`}>
+      <dt className="text-default-500">{label}</dt>
+      <dd className={`text-right text-foreground ${mono ? 'font-mono text-small' : ''}`}>{value || '—'}</dd>
     </div>
   );
 }

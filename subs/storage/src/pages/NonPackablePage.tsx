@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Card, CardBody, Chip, Image, Select, SelectItem, Input } from '@heroui/react';
+import { Card, CardBody, Chip, Select, SelectItem, Input } from '@heroui/react';
 import { Ruler } from 'lucide-react';
 import { itemsAPI, type ItemRecord } from '../api/storageApi';
-import { getPlaceholderImage } from '../config/storageConfig';
 import { isNonPackableItem } from '../lib/nonPackable';
-import { Breadcrumbs, PageHeader, LoadingState, ErrorState, EmptyState, Typography, useConfig, SeasonChip } from '@spookydecs/ui';
+import { Breadcrumbs, PageHeader, LoadingState, ErrorState, EmptyState, Typography, useConfig, SeasonChip, SpookyImage, photoUrls } from '@spookydecs/ui';
 
 function sd(item: ItemRecord): Record<string, unknown> {
   return (item.storage_data as Record<string, unknown>) ?? {};
@@ -59,7 +58,7 @@ export default function NonPackablePage() {
   return (
     <div>
       <Breadcrumbs crumbs={[{ label: 'Storage', to: '/' }, { label: 'Large & Oversized' }]} />
-      <PageHeader title="Large & Oversized" icon={<Ruler size={26} />} subtitle="Oversized items stored directly by location — not packed in totes." />
+      <PageHeader title="Large & Oversized" subtitle="Oversized items stored directly by location, not packed in totes." />
 
       <div className="mb-4 flex flex-wrap items-end gap-3 rounded-xl border border-default-200 bg-content2/60 p-3">
         <Input size="sm" variant="bordered" label="Search" placeholder="Search items…" value={search} onValueChange={setSearch} isClearable onClear={() => setSearch('')} className="max-w-xs" />
@@ -80,12 +79,12 @@ export default function NonPackablePage() {
       </Typography>
 
       {filtered.length === 0 ? (
-        <EmptyState icon="📐" title="No items found" message={items.length === 0 ? 'No large or oversized items yet.' : 'No items match the current filters.'} />
+        <EmptyState icon={<Ruler size={36} aria-hidden="true" />} title="No items found" message={items.length === 0 ? 'No large or oversized items yet.' : 'No items match the current filters.'} />
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {filtered.map((item) => {
             const images = (item.images as Record<string, string> | undefined) ?? {};
-            const photo = images.thumb_cloudfront_url || images.photo_url || getPlaceholderImage();
+            const photo = images.thumb_cloudfront_url || images.cloudfront_url || images.photo_url;
             const isStored = sd(item).is_stored === true;
             const location = sd(item).location as string | undefined;
             return (
@@ -97,15 +96,21 @@ export default function NonPackablePage() {
                 onPress={() => window.location.assign(`${itemsAdminUrl}/items/${encodeURIComponent(item.id)}`)}
                 className="bg-content1"
               >
-                <CardBody className="flex flex-row gap-3">
-                  <Image src={photo} alt={String((item.short_name as string) ?? item.id)} width={64} height={64} radius="lg" className="h-16 w-16 object-cover" />
+                <CardBody className="flex flex-row items-center gap-3">
+                  {photo ? (
+                    <SpookyImage {...photoUrls(images)} alt={String((item.short_name as string) ?? item.id)} ratio="1/1" fit="cover" className="h-14 w-14 flex-none rounded-large" />
+                  ) : (
+                    <span className="grid h-14 w-14 flex-none place-items-center rounded-large bg-default-100 text-default-500">
+                      <Ruler size={22} aria-hidden="true" />
+                    </span>
+                  )}
                   <div className="min-w-0 flex-1">
                     <Typography type="h6" as="div" className="truncate text-foreground">{(item.short_name as string) ?? 'Unnamed Item'}</Typography>
-                    <Typography type="body-xs" as="div" className="truncate text-default-500">{item.id}</Typography>
+                    <Typography type="body-xs" as="div" className="truncate font-mono text-default-500">{item.id}</Typography>
                     <div className="mt-2 flex flex-wrap gap-1">
                       <SeasonChip value={String(item.season ?? '')} label={String(item.season ?? '—')} />
-                      <Chip size="sm" variant="flat" classNames={isStored ? { base: 'bg-sky-500/20', content: 'text-sky-300' } : undefined} color={isStored ? undefined : 'default'}>
-                        {isStored ? `Stored @ ${location ?? '?'}` : 'Not Stored'}
+                      <Chip size="sm" variant="flat" color={isStored ? 'success' : 'warning'}>
+                        {isStored ? (location ?? 'Stored') : 'Not stored'}
                       </Chip>
                     </div>
                   </div>

@@ -94,14 +94,17 @@ export default function ListPage() {
   return (
     <>
       <Breadcrumbs crumbs={[{ label: 'Items', to: '/' }, { label: title }]} />
-      <div className="flex items-center justify-between mb-4">
-        <PageHeader title="Inventory Management" />
-        {canWrite && (
-          <Button color="primary" startContent={<Plus size={16} />} onPress={() => navigate('/create')}>
-            Create Item
-          </Button>
-        )}
-      </div>
+      <PageHeader
+        title={title === 'All Items' ? 'Inventory' : title}
+        subtitle={`${filtered.length} of ${allItems.length} item${allItems.length !== 1 ? 's' : ''}`}
+        actions={
+          canWrite ? (
+            <Button color="primary" className="h-[38px]" startContent={<Plus size={16} />} onPress={() => navigate('/create')}>
+              Create Item
+            </Button>
+          ) : undefined
+        }
+      />
       <FilterBar
         filters={filters}
         show={show}

@@ -34,7 +34,7 @@ import {
 } from '@heroui/react';
 import { Wand2 } from 'lucide-react';
 import { usePhotoUpload } from '@spookydecs/ui';
-import { createItem } from '../api/ideasApi';
+import { createItem, updateReceiptImage } from '../api/ideasApi';
 import { updateAcquisition } from '../api/acquisitionsApi';
 import {
   CLASS_TYPES,
@@ -44,6 +44,7 @@ import {
 } from '../config/acquisitionsConfig';
 import { PACK_MODE_OPTIONS, STORAGE_LOCATIONS, packModeToStorageFlags } from '../config/packMode';
 import { formatDate } from '../lib/format';
+import { receiptDataFrom, type ReceiptData } from '../lib/receiptData';
 
 const todayIso = () => new Date().toISOString().slice(0, 10);
 
@@ -215,7 +216,7 @@ export function AcquisitionPurchaseWizard({
   // Item body mapping — mirrors BuildCompleteWizard.buildItemBody, minus build_data
   // (a purchase isn't a build) and plus the purchase provenance / vendor fields the
   // items builder.py reads (cost → vendor_metadata.cost, vendor_store, manufacturer).
-  function buildItemBody(name: string, perCost: number): Record<string, unknown> {
+  function buildItemBody(name: string, perCost: number, perValue?: number): Record<string, unknown> {
     const itemBody: Record<string, unknown> = {
       short_name: name,
       class: cls,
@@ -225,6 +226,8 @@ export function AcquisitionPurchaseWizard({
       general_notes: generalNotes.trim(),
       date_acquired: String(new Date().getFullYear()),
       cost: String(perCost),
+      // #824: gifts cost nothing but carry an estimated value.
+      ...(perValue !== undefined ? { value: String(perValue) } : {}),
       vendor_store: retailer.trim(),
       manufacturer: manufacturer.trim(),
       acquisition_data: { related_acquisition_id: acquisition.acquisition_id },
@@ -278,7 +281,7 @@ export function AcquisitionPurchaseWizard({
         receiptPayload = {
           no_receipt: false,
           is_gift: false,
-          receipt_data: { url: uploaded?.cloudfront_url },
+          receipt_data: receiptDataFrom(uploaded, receipt),
         };
       } catch (err) {
         setError('Receipt upload failed: ' + (err as Error).message);
@@ -292,14 +295,32 @@ export function AcquisitionPurchaseWizard({
     //    failure reports exactly which items exist (no rollback).
     const created: string[] = [];
     const name = shortName.trim();
-    const per = splitEvenly(total, n);
+    // #824: for a gift the entered amount is the estimated VALUE; cost stays 0.
+    const per = splitEvenly(isGift ? 0 : total, n);
+    const perValue = isGift ? splitEvenly(total, n) : null;
     try {
       for (let i = 0; i < n; i++) {
-        const res = await createItem(buildItemBody(name, per[i]));
+        const res = await createItem(buildItemBody(name, per[i], perValue ? perValue[i] : undefined));
         const itemId = res?.confirmation?.id || res?.preview?.id || res?.id;
         if (!itemId) throw new Error(`Item ${i + 1} of ${n} created but no ID returned`);
         created.push(itemId);
         setCreatedItemIds([...created]);
+      }
+
+      // 2b) #855: finalize the receipt image against the cost the purchase consumer will
+      //     create (deterministic id acq-buy-<acquisition_id>). Done BEFORE the PUT because
+      //     the consumer writes the cost asynchronously and the finalize step moves the
+      //     file (new URL) — so carry the moved URL/key in receipt_data. Best-effort: on
+      //     failure the original (pending) receipt_data is sent unchanged.
+      const rd = receiptPayload.receipt_data as ReceiptData | undefined;
+      if (rd?.image_id) {
+        const fin = await updateReceiptImage(rd.image_id, [`acq-buy-${acquisition.acquisition_id}`]);
+        if (fin?.cloudfront_url) {
+          receiptPayload = {
+            ...receiptPayload,
+            receipt_data: { ...rd, cloudfront_url: fin.cloudfront_url, s3_key: fin.new_s3_key || rd.s3_key },
+          };
+        }
       }
 
       // 3) One PUT to flip the acquisition to Purchased + carry the event fields the
@@ -312,7 +333,8 @@ export function AcquisitionPurchaseWizard({
         status: 'Purchased',
         item_id: created[0],
         item_ids: created,
-        total_cost: String(total),
+        total_cost: String(isGift ? 0 : total),
+        ...(isGift ? { value: String(total) } : {}),
         quantity: n,
         vendor: retailer.trim(),
         manufacturer: manufacturer.trim(),
@@ -513,7 +535,7 @@ export function AcquisitionPurchaseWizard({
                   type="number"
                   min="0"
                   step="0.01"
-                  label="Price ($)"
+                  label={isGift ? 'Estimated value ($)' : 'Price ($)'}
                   placeholder="0.00"
                   description={n !== null && n > 1 ? 'Total across all units' : undefined}
                   value={price}
@@ -546,10 +568,10 @@ export function AcquisitionPurchaseWizard({
               </Checkbox>
               {!isGift && (
                 <div className="flex flex-col gap-1">
-                  <label className="text-small text-default-600">Receipt (optional)</label>
+                  <label className="text-small text-default-600">Receipt (optional, image or PDF)</label>
                   <input
                     type="file"
-                    accept="image/*"
+                    accept="image/*,application/pdf"
                     onChange={(e) => setReceipt(e.target.files?.[0] || null)}
                     className="text-small text-default-500 file:mr-3 file:rounded-medium file:border-0 file:bg-default-100 file:px-3 file:py-1.5 file:text-small file:text-foreground"
                   />

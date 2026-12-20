@@ -1,5 +1,6 @@
 // Items sub configuration — typed port of item-config.js (#332)
-import type { FilterOption } from '@spookydecs/ui';
+import { Sparkles, Lightbulb, Plug, type LucideIcon } from 'lucide-react';
+import type { ChipColor, FilterOption } from '@spookydecs/ui';
 
 export const CLASS_HIERARCHY: Record<string, { types: string[]; icon: string }> = {
   Decoration: { types: ['Inflatable', 'Animatronic', 'Static Prop'], icon: '🎃' },
@@ -202,4 +203,22 @@ export const TYPE_ICONS: Record<string, string> = {
   Tote:          '📦',
   Box:           '📫',
   Bin:           '🗑️',
+};
+
+// Lucide class icons (list cards + detail summary) — replaces emoji placeholders (#742/#743).
+export const CLASS_ICONS: Record<string, LucideIcon> = {
+  Decoration: Sparkles,
+  Light: Lightbulb,
+  Accessory: Plug,
+};
+
+// Item lifecycle status → semantic chip color (design.md §5).
+export const STATUS_CHIP_COLORS: Record<string, ChipColor> = {
+  Ready: 'success',
+  Packed: 'default',
+  Staged: 'warning',
+  PreDeployment: 'primary',
+  Deployed: 'primary',
+  TearDown: 'warning',
+  Retired: 'danger',
 };

@@ -7,7 +7,7 @@
  * Zero dependencies — Node 18+ (native fetch).
  */
 
-export const AUTH_URL = 'https://miinu7boec.execute-api.us-east-2.amazonaws.com/dev/auth';
+export const AUTH_URL = 'https://is7zzkvz4f.execute-api.us-east-2.amazonaws.com/dev/auth';
 
 /**
  * POSTs {username, password} to the public /auth route and returns the idToken.

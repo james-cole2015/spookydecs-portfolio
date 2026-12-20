@@ -2,7 +2,7 @@
  * CostLogModal — shared "Log Cost" dialog used by both the idea detail and the
  * build workspace. Posts to POST /finance/costs with related_idea_id; an optional
  * receipt is uploaded first via the shared usePhotoUpload().uploadFiles
- * (context=receipt → receipt_data.url). Receipt-upload failure is surfaced and
+ * (context=receipt → receipt_data {image_id, cloudfront_url, ...}). Receipt-upload failure is surfaced and
  * aborts the save (matching the vanilla flow).
  */
 import { useState } from 'react';
@@ -18,8 +18,9 @@ import {
   SelectItem,
 } from '@heroui/react';
 import { usePhotoUpload, useToast } from '@spookydecs/ui';
-import { createIdeaCost } from '../api/ideasApi';
+import { createIdeaCost, updateReceiptImage } from '../api/ideasApi';
 import { COST_TYPES, COST_CATEGORIES, type Idea } from '../config/ideasConfig';
+import { receiptDataFrom, type ReceiptData } from '../lib/receiptData';
 
 const todayIso = () => new Date().toISOString().slice(0, 10);
 
@@ -86,7 +87,7 @@ export function CostLogModal({
           entityId: idea.id,
           season: idea.season || 'Shared',
         });
-        receiptPayload = { no_receipt: false, receipt_data: { url: uploaded?.cloudfront_url } };
+        receiptPayload = { no_receipt: false, receipt_data: receiptDataFrom(uploaded, receipt) };
       } catch (err) {
         setError('Receipt upload failed: ' + (err as Error).message);
         setSaving(false);
@@ -95,7 +96,7 @@ export function CostLogModal({
     }
 
     try {
-      await createIdeaCost(idea.id, {
+      const created = await createIdeaCost(idea.id, {
         item_name: itemName.trim(),
         cost_type: costType,
         category,
@@ -107,6 +108,10 @@ export function CostLogModal({
         ...(notes.trim() && { notes: notes.trim() }),
         ...receiptPayload,
       });
+      // #855: finalize the receipt (move pending -> processed, link cost_ids, refresh the
+      // cost's receipt_data URL). Best-effort — the cost is already saved.
+      const imageId = (receiptPayload.receipt_data as ReceiptData | undefined)?.image_id;
+      if (imageId && created?.cost_id) await updateReceiptImage(imageId, [created.cost_id]);
       toast.showSuccess('Cost record saved');
       reset();
       onClose();

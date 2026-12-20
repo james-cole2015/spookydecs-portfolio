@@ -117,6 +117,7 @@ test('storage lifecycle: create → pack → mark packed → mark stored → unp
   });
 
   await test.step('Delete — delete the (now-empty) tote', async () => {
+    await page.getByTestId('unit-actions-menu').click();
     await page.getByTestId('delete-btn').click();
     await page.getByTestId('confirm-delete').click();
     await page.waitForURL('**/storage');

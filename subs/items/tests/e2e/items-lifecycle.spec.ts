@@ -85,7 +85,8 @@ test('items lifecycle: Single-packed requires a location and auto-creates a Self
     await expect.poll(async () => {
       const res = await api('GET', '/storage');
       const units: any[] = res.data?.storage_units || res.body?.storage_units || [];
-      selfId = units.find((u) => u.class_type === 'Self' && (u.contents || []).includes(id))?.id || '';
+      // The unit is created Empty with the item in assigned_item_id (#701), so contents alone never shows it.
+      selfId = units.find((u) => u.class_type === 'Self' && (u.assigned_item_id === id || (u.contents || []).includes(id)))?.id || '';
       return !!selfId;
     }, { timeout: 30_000, intervals: [1000, 2000, 3000] }).toBe(true);
   });
@@ -97,11 +98,13 @@ test('items lifecycle: Single-packed requires a location and auto-creates a Self
   });
 });
 
-// Item ids embed the short_name, so a name like "<name> #1" (batch builds, #593) yields an id with '#',
-// which reaches the cascade route percent-encoded (%23). Regression for #656.
-test("items lifecycle: cascade delete from DetailPage for an id containing '#' (#656)", async ({ page, items }) => {
+// Item ids embed the short_name. Since #688 the generator strips '#' (batch builds "<name> #1", #593), so the #656
+// regression (an id needing percent-encoding on the cascade route) is kept alive with '%', '?' and '&', which
+// still pass through into ids and break raw URLs/decodeURIComponent. Legacy ids with '#' can no longer be created.
+const SPECIAL = '#1 50% off? A&B';
+test("items lifecycle: cascade delete from DetailPage for an id with URL-special characters (#656/#688)", async ({ page, items }) => {
   const { api } = items;
-  const name = `${sentinelName('Static Prop')} #1`;
+  const name = `${sentinelName('Static Prop')} ${SPECIAL}`;
   let id = '';
 
   await test.step("Create — name containing '#' through the wizard", async () => {
@@ -109,7 +112,9 @@ test("items lifecycle: cascade delete from DetailPage for an id containing '#' (
     const rec = await findByName(api, name);
     expect(rec, 'created item present via API').toBeTruthy();
     id = rec.id;
-    expect(id, "item id embeds the '#'").toContain('#');
+    expect(id, "'#' is stripped from generated ids (#688)").not.toContain('#');
+    expect(id, 'id keeps the characters that need encoding').toMatch(/%.*\?.*&|&.*%|\?/);
+    expect(encodeURIComponent(id)).not.toBe(id);
   });
 
   await test.step('Delete — cascade preview + delete from DetailPage', async () => {
@@ -121,10 +126,10 @@ test("items lifecycle: cascade delete from DetailPage for an id containing '#' (
   });
 });
 
-// navigate(`/${id}`) left the '#' raw, so it became a URL fragment and the detail page 404'd. Regression for #687.
-test("items lifecycle: open, edit and cancel from the list for an id containing '#' (#687)", async ({ page, items }) => {
+// navigate(`/${id}`) left a raw '#' as a URL fragment so the detail page 404'd (#687); now guarded with other URL-special chars.
+test("items lifecycle: open, edit and cancel from the list for an id with URL-special characters (#687/#688)", async ({ page, items }) => {
   const { api } = items;
-  const name = `${sentinelName('Static Prop')} #1`;
+  const name = `${sentinelName('Static Prop')} ${SPECIAL}`;
   let id = '';
 
   await test.step("Create — name containing '#' through the wizard", async () => {
@@ -132,7 +137,9 @@ test("items lifecycle: open, edit and cancel from the list for an id containing 
     const rec = await findByName(api, name);
     expect(rec, 'created item present via API').toBeTruthy();
     id = rec.id;
-    expect(id, "item id embeds the '#'").toContain('#');
+    expect(id, "'#' is stripped from generated ids (#688)").not.toContain('#');
+    expect(id, 'id keeps the characters that need encoding').toMatch(/%.*\?.*&|&.*%|\?/);
+    expect(encodeURIComponent(id)).not.toBe(id);
   });
 
   await test.step('Open — click the item from the list lands on its detail page', async () => {
@@ -145,7 +152,7 @@ test("items lifecycle: open, edit and cancel from the list for an id containing 
   await test.step('Edit + Cancel — returns to the same detail page', async () => {
     await page.goto(`/${encodeURIComponent(id)}/edit`);
     await page.getByRole('button', { name: 'Cancel' }).click();
-    await expect(page).toHaveURL(new RegExp(`%23`));
+    await expect(page).toHaveURL(new RegExp(`%25`));
   });
 
   await test.step('Cleanup — cascade delete', async () => {

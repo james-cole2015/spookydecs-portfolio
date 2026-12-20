@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Card, CardBody, Button, Tabs, Tab, Select, SelectItem, Checkbox, Chip } from '@heroui/react';
-import { Luggage, Package, MapPin, Ruler, Save } from 'lucide-react';
+import { Card, CardBody, Button, Tabs, Tab, Select, SelectItem, Checkbox } from '@heroui/react';
+import { Package, Box, Ruler, Save } from 'lucide-react';
 import { storageAPI, itemsAPI, type ItemRecord } from '../api/storageApi';
 import STORAGE_CONFIG, { type StorageUnit } from '../config/storageConfig';
-import { Breadcrumbs, PageHeader, LoadingState, ErrorState, useAuth } from '@spookydecs/ui';
+import { Breadcrumbs, PageHeader, LoadingState, ErrorState, SeasonChip, Typography, useAuth } from '@spookydecs/ui';
 import { ItemPicker } from '../components/ItemPicker';
 import { canBePacked, itemIdsWithUnit } from '../lib/packState';
 import { useToast } from '@spookydecs/ui';
@@ -126,6 +126,7 @@ function PackChooser() {
   const locationSelect = (
     <Select
       label="Location"
+      variant="bordered"
       className="max-w-xs"
       selectedKeys={location ? [location] : []}
       onChange={(e) => setLocation(e.target.value)}
@@ -137,29 +138,39 @@ function PackChooser() {
   );
 
   return (
-    <div>
+    <div className="mx-auto w-full max-w-4xl">
       <Breadcrumbs crumbs={[{ label: 'Storage', to: '/' }, { label: 'Packing Wizard' }]} />
-      <PageHeader title="Packing Wizard" icon={<Luggage size={26} />} actions={<Button variant="light" onPress={() => navigate('/storage')}>Cancel</Button>} />
+      <PageHeader
+        title="Packing Wizard"
+        subtitle="Choose how you are packing."
+        actions={<Button variant="light" onPress={() => navigate('/storage')}>Cancel</Button>}
+      />
 
-      <Tabs aria-label="Packing mode" color="secondary" onSelectionChange={resetSelection}>
-        <Tab key="tote" title={<span className="flex items-center gap-2"><Package size={18} /> Pack a Tote</span>}>
+      <Tabs aria-label="Packing mode" className="mb-4" onSelectionChange={resetSelection}>
+        <Tab key="tote" title={<span className="flex items-center gap-2"><Package size={16} /> Pack a tote</span>}>
           <Card shadow="md" className="bg-content1">
-            <CardBody className="gap-3">
-              <p className="text-default-500">Choose an unpacked tote to add items to.</p>
+            <CardBody className="gap-4 p-5">
+              <PanelHead title="Choose a tote" sub="Showing totes that are not packed yet." />
               {unpackedTotes.length === 0 ? (
-                <p className="text-default-500">No unpacked totes available.</p>
+                <Typography type="body-sm" className="text-default-500">No unpacked totes available.</Typography>
               ) : (
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   {unpackedTotes.map((tote) => (
-                    <Button
+                    <button
                       key={tote.id}
-                      variant="flat"
-                      className="justify-between"
-                      onPress={() => navigate(`/storage/pack/${tote.id}`)}
+                      type="button"
+                      onClick={() => navigate(`/storage/pack/${tote.id}`)}
+                      className="flex w-full items-center gap-3 rounded-large border border-divider bg-content1 px-3 py-2.5 text-left transition-colors hover:bg-content2"
                     >
-                      <span className="truncate">{tote.short_name}</span>
-                      <Chip size="sm" variant="flat" color="secondary">{String(tote.season)}</Chip>
-                    </Button>
+                      <span className="grid h-[38px] w-[38px] flex-none place-items-center rounded-medium bg-default-100 text-default-500">
+                        <Package size={18} aria-hidden="true" />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <Typography type="body-sm" as="span" className="block truncate font-medium text-foreground">{tote.short_name}</Typography>
+                        <Typography type="body-xs" as="span" className="block truncate font-mono text-default-500">{tote.id}</Typography>
+                      </span>
+                      <SeasonChip value={String(tote.season ?? '')} />
+                    </button>
                   ))}
                 </div>
               )}
@@ -167,34 +178,46 @@ function PackChooser() {
           </Card>
         </Tab>
 
-        <Tab key="single" title={<span className="flex items-center gap-2"><MapPin size={18} /> Single Pack</span>}>
+        <Tab key="single" title={<span className="flex items-center gap-2"><Box size={16} /> Single pack</span>}>
           <Card shadow="md" className="bg-content1">
-            <CardBody className="gap-4">
-              <p className="text-default-500">Select items that live in their original boxes, then choose a location. This creates an empty box for each item; open it and choose Mark as Packed once the item is boxed.</p>
-              {locationSelect}
+            <CardBody className="gap-4 p-5">
+              <PanelHead
+                title="Single pack"
+                sub="Select items that live in their original boxes, then choose a location. This creates an empty box for each item; open it and choose Mark as Packed once the item is boxed."
+              />
               <ItemPicker items={singleItems} selected={selected} onToggle={toggle} />
-              <div className="flex items-center justify-between">
-                <span className="text-sm text-default-500">{selected.size} selected</span>
+              {locationSelect}
+              <div className="flex items-center justify-between gap-3 border-t border-divider pt-4">
+                <Typography type="body-sm" as="span" className="text-default-500">{selected.size} selected</Typography>
                 <Button color="primary" isLoading={busy} onPress={() => runFlow('single')}>Create Boxes</Button>
               </div>
             </CardBody>
           </Card>
         </Tab>
 
-        <Tab key="store" title={<span className="flex items-center gap-2"><Ruler size={18} /> Oversized</span>}>
+        <Tab key="store" title={<span className="flex items-center gap-2"><Ruler size={16} /> Oversized</span>}>
           <Card shadow="md" className="bg-content1">
-            <CardBody className="gap-4">
-              <p className="text-default-500">Select oversized / non-packable items to store directly by location.</p>
-              {locationSelect}
+            <CardBody className="gap-4 p-5">
+              <PanelHead title="Oversized" sub="Select oversized / non-packable items to store directly by location." />
               <ItemPicker items={storeItems} selected={selected} onToggle={toggle} />
-              <div className="flex items-center justify-between">
-                <span className="text-sm text-default-500">{selected.size} selected</span>
+              {locationSelect}
+              <div className="flex items-center justify-between gap-3 border-t border-divider pt-4">
+                <Typography type="body-sm" as="span" className="text-default-500">{selected.size} selected</Typography>
                 <Button color="primary" isLoading={busy} onPress={() => runFlow('store')}>Store Items</Button>
               </div>
             </CardBody>
           </Card>
         </Tab>
       </Tabs>
+    </div>
+  );
+}
+
+function PanelHead({ title, sub }: { title: string; sub: string }) {
+  return (
+    <div>
+      <Typography type="h6" className="text-foreground">{title}</Typography>
+      <Typography type="body-sm" className="text-default-500">{sub}</Typography>
     </div>
   );
 }
@@ -281,7 +304,7 @@ function TotePackFlow({ id }: { id: string }) {
   if (error || !tote) return <ErrorState message={error ?? 'Not found'} />;
 
   return (
-    <div>
+    <div className="mx-auto w-full max-w-4xl">
       <Breadcrumbs
         crumbs={[
           { label: 'Storage', to: '/' },
@@ -290,19 +313,18 @@ function TotePackFlow({ id }: { id: string }) {
           { label: tote.short_name || tote.id },
         ]}
       />
-      <PageHeader title={`Pack: ${tote.short_name}`} icon={<Package size={26} />} />
+      <PageHeader title={`Pack: ${tote.short_name}`} subtitle="Select unpacked items to add to this tote." />
       <Card shadow="md" className="bg-content1">
-        <CardBody className="gap-4">
-          <p className="text-default-500">Select unpacked items to add to this tote.</p>
+        <CardBody className="gap-4 p-5">
           <ItemPicker items={items} selected={selected} onToggle={toggle} />
-          <Checkbox isSelected={markPacked} onValueChange={setMarkPacked} color="secondary">
-            Mark this tote as packed when done
-          </Checkbox>
-          <div className="flex items-center justify-between">
-            <span className="text-sm text-default-500">{selected.size} selected</span>
-            <div className="flex gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-divider pt-4">
+            <Checkbox isSelected={markPacked} onValueChange={setMarkPacked} color="primary">
+              Mark this tote as packed when done
+            </Checkbox>
+            <div className="flex items-center gap-3">
+              <Typography type="body-sm" as="span" className="text-default-500">{selected.size} selected</Typography>
               <Button variant="light" onPress={() => navigate('/storage/pack')}>Cancel</Button>
-              <Button color="primary" variant="shadow" startContent={<Save size={18} />} isLoading={busy} onPress={complete} data-testid="pack-tote-save">Save</Button>
+              <Button color="primary" startContent={<Save size={18} />} isLoading={busy} onPress={complete} data-testid="pack-tote-save">Save</Button>
             </div>
           </div>
         </CardBody>

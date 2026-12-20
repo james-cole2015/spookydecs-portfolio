@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Card, CardBody, Chip, Image, Select, SelectItem, Input } from '@heroui/react';
-import { Search } from 'lucide-react';
+import { Card, CardBody, Chip, Select, SelectItem, Input } from '@heroui/react';
+import { Check, ChevronRight } from 'lucide-react';
 import { itemsAPI, type ItemRecord } from '../api/storageApi';
-import { getPlaceholderImage } from '../config/storageConfig';
-import { Breadcrumbs, PageHeader, LoadingState, ErrorState, EmptyState, Typography, useConfig, SeasonChip } from '@spookydecs/ui';
+import { classIcon } from '../lib/classIcon';
+import { Breadcrumbs, PageHeader, LoadingState, ErrorState, EmptyState, Typography, useConfig, SeasonChip, SpookyImage, photoUrls } from '@spookydecs/ui';
 
 export default function UnpackedPage() {
   const config = useConfig();
@@ -50,7 +50,7 @@ export default function UnpackedPage() {
   return (
     <div>
       <Breadcrumbs crumbs={[{ label: 'Storage', to: '/' }, { label: 'Unpacked Items' }]} />
-      <PageHeader title="Unpacked Items" icon={<Search size={26} />} subtitle="Items not yet in storage. Check after packing to catch anything missed." />
+      <PageHeader title="Unpacked Items" subtitle="Items not yet in storage. Check after packing to catch anything missed." />
 
       <div className="mb-4 flex flex-wrap items-end gap-3 rounded-xl border border-default-200 bg-content2/60 p-3">
         <Input size="sm" variant="bordered" label="Search" placeholder="Search items…" value={search} onValueChange={setSearch} isClearable onClear={() => setSearch('')} className="max-w-xs" />
@@ -66,12 +66,13 @@ export default function UnpackedPage() {
       </Typography>
 
       {filtered.length === 0 ? (
-        <EmptyState icon="✅" title="Nothing unpacked" message={items.length === 0 ? 'Every item is in storage. Nice.' : 'No items match the current filters.'} />
+        <EmptyState icon={<span className="grid h-14 w-14 place-items-center rounded-large bg-success/15 text-success"><Check size={26} aria-hidden="true" /></span>} title="Nothing unpacked" message={items.length === 0 ? 'Every item is in storage. Nice.' : 'No items match the current filters.'} />
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {filtered.map((item) => {
             const images = (item.images as Record<string, string> | undefined) ?? {};
-            const photo = images.thumb_cloudfront_url || images.photo_url || getPlaceholderImage();
+            const photo = images.thumb_cloudfront_url || images.cloudfront_url || images.photo_url;
+            const Icon = classIcon(item.class);
             return (
               <Card
                 key={item.id}
@@ -81,16 +82,23 @@ export default function UnpackedPage() {
                 onPress={() => window.location.assign(`${itemsAdminUrl}/items/${encodeURIComponent(item.id)}`)}
                 className="bg-content1"
               >
-                <CardBody className="flex flex-row gap-3">
-                  <Image src={photo} alt={String((item.short_name as string) ?? item.id)} width={64} height={64} radius="lg" className="h-16 w-16 object-cover" />
+                <CardBody className="flex flex-row items-center gap-3">
+                  {photo ? (
+                    <SpookyImage {...photoUrls(images)} alt={String((item.short_name as string) ?? item.id)} ratio="1/1" fit="cover" className="h-14 w-14 flex-none rounded-large" />
+                  ) : (
+                    <span className="grid h-14 w-14 flex-none place-items-center rounded-large bg-default-100 text-default-500">
+                      <Icon size={22} aria-hidden="true" />
+                    </span>
+                  )}
                   <div className="min-w-0 flex-1">
                     <Typography type="h6" as="div" className="truncate text-foreground">{(item.short_name as string) ?? 'Unnamed Item'}</Typography>
-                    <Typography type="body-xs" as="div" className="truncate text-default-500">{item.id}</Typography>
+                    <Typography type="body-xs" as="div" className="truncate font-mono text-default-500">{item.id}</Typography>
                     <div className="mt-2 flex flex-wrap gap-1">
                       <SeasonChip value={String(item.season ?? '')} label={String(item.season ?? '—')} />
-                      {item.class_type ? <Chip size="sm" variant="flat">{String(item.class_type)}</Chip> : null}
+                      {item.class_type ? <Chip size="sm" variant="bordered">{String(item.class_type)}</Chip> : null}
                     </div>
                   </div>
+                  <ChevronRight size={16} className="flex-none text-default-400" aria-hidden="true" />
                 </CardBody>
               </Card>
             );

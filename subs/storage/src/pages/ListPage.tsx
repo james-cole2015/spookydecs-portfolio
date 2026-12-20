@@ -1,21 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import {
-  Button,
-  Drawer,
-  DrawerContent,
-  DrawerHeader,
-  DrawerBody,
-  Tabs,
-  Tab,
-  Accordion,
-  AccordionItem,
-  useDisclosure,
-} from '@heroui/react';
-import { Package, BarChart3, Luggage, Plus, Archive, Printer } from 'lucide-react';
+import { Button, Tabs, Tab, Accordion, AccordionItem } from '@heroui/react';
+import { Package, Luggage, Plus, Printer } from 'lucide-react';
 import { storageAPI, itemsAPI, photosAPI, type ItemRecord } from '../api/storageApi';
 import STORAGE_CONFIG, { type StorageUnit } from '../config/storageConfig';
-import { applyFilters, calculateStats, type StorageStats } from '../lib/stats';
+import { applyFilters } from '../lib/stats';
 import { groupByLocation } from '../lib/groupByLocation';
 import {
   Breadcrumbs,
@@ -56,12 +45,10 @@ export default function ListPage() {
   const [allItems, setAllItems] = useState<ItemRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [stats, setStats] = useState<StorageStats | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<StorageUnit | null>(null);
   const [busy, setBusy] = useState(false);
   const [bulkStoreOpen, setBulkStoreOpen] = useState(false);
 
-  const statsDrawer = useDisclosure();
   const filters = readFilters(searchParams);
   const viewMode: ViewMode = searchParams.get('view') === 'location' ? 'location' : 'default';
   const canWrite = hasMinRole('builder');
@@ -96,7 +83,6 @@ export default function ListPage() {
 
       setAllStorage(units);
       setAllItems(itemsData);
-      setStats(calculateStats(units, itemsData));
     } catch (e: any) {
       setError(e?.message ?? 'Failed to load storage units.');
     } finally {
@@ -180,43 +166,46 @@ export default function ListPage() {
     }
   }
 
-  const unpackedBadge = stats?.unpacked_items ?? 0;
-
   return (
     <div>
       <Breadcrumbs crumbs={[{ label: 'Storage', to: '/' }, { label: 'Totes' }]} />
       <PageHeader
         title="Storage Inventory"
-        icon={<Package size={26} />}
+        subtitle={
+          loading
+            ? undefined
+            : filtered.length === allStorage.length
+              ? `${allStorage.length} ${allStorage.length === 1 ? 'unit' : 'units'}`
+              : `${filtered.length} of ${allStorage.length} units`
+        }
         actions={
           <>
-            <Button
-              variant="flat"
-              onPress={statsDrawer.onOpen}
-              startContent={<BarChart3 size={18} />}
-              aria-label="View statistics"
-            >
-              Stats{unpackedBadge > 0 ? ` (${unpackedBadge})` : ''}
-            </Button>
-            <Button variant="flat" startContent={<Printer size={18} />} onPress={() => navigate('/storage/labels')} data-testid="print-labels-link">
+            <Button variant="flat" className="h-[38px]" startContent={<Printer size={18} />} onPress={() => navigate('/storage/labels')} data-testid="print-labels-link">
               Print labels
             </Button>
-            <Button variant="flat" color="secondary" startContent={<Luggage size={18} />} onPress={() => navigate('/storage/pack')}>
+            <Button variant="flat" className="h-[38px]" startContent={<Luggage size={18} />} onPress={() => navigate('/storage/pack')}>
               Pack
             </Button>
-            {canWrite && packedUnits.length > 0 && (
-              <Button variant="flat" color="primary" startContent={<Archive size={18} />} onPress={() => setBulkStoreOpen(true)} data-testid="bulk-store">
-                Store all Packed ({packedUnits.length})
-              </Button>
-            )}
             {canWrite && (
-              <Button color="primary" variant="shadow" startContent={<Plus size={18} />} onPress={() => navigate('/storage/create')}>
+              <Button color="primary" className="h-[38px]" startContent={<Plus size={18} />} onPress={() => navigate('/storage/create')}>
                 Create
               </Button>
             )}
           </>
         }
       />
+
+      {canWrite && packedUnits.length > 0 && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-large bg-content2 px-4 py-3">
+          <span className="flex items-center gap-2 text-small text-default-600">
+            <Package size={16} className="flex-none text-default-500" aria-hidden="true" />
+            {packedUnits.length} unit{packedUnits.length === 1 ? ' is' : 's are'} packed but not yet on the shelf.
+          </span>
+          <Button size="sm" color="primary" onPress={() => setBulkStoreOpen(true)} data-testid="bulk-store">
+            Store all Packed ({packedUnits.length})
+          </Button>
+        </div>
+      )}
 
       <Tabs
         selectedKey={viewMode}
@@ -234,14 +223,6 @@ export default function ListPage() {
         options={STORAGE_CONFIG.FILTER_OPTIONS}
         onChange={updateFilters}
       />
-
-      {viewMode === 'default' && (
-        <Typography type="body-sm" className="mb-3 text-default-500">
-          {filtered.length === allStorage.length
-            ? `${allStorage.length} ${allStorage.length === 1 ? 'unit' : 'units'}`
-            : `${filtered.length} of ${allStorage.length} units`}
-        </Typography>
-      )}
 
       {loading ? (
         <LoadingState label="Loading storage units…" />
@@ -275,7 +256,7 @@ export default function ListPage() {
       ) : filtered.length === 0 ? (
         <EmptyState title="No storage units" message="Try adjusting your filters or create a new unit." />
       ) : (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {filtered.map((unit) => (
             <StorageCard
               key={unit.id}
@@ -286,37 +267,6 @@ export default function ListPage() {
           ))}
         </div>
       )}
-
-      <Drawer isOpen={statsDrawer.isOpen} onClose={statsDrawer.onClose} placement="right">
-        <DrawerContent>
-          <DrawerHeader>Storage Statistics</DrawerHeader>
-          <DrawerBody className="gap-4 pb-8">
-            {stats && (
-              <>
-                <div className="grid grid-cols-2 gap-3">
-                  <Stat label="Storage units" value={stats.total_storage} />
-                  <Stat label="Unpacked units" value={stats.unpacked_storage} />
-                  <Stat label="Total items" value={stats.total_items} />
-                  <Stat label="Unpacked items" value={stats.unpacked_items} />
-                </div>
-                <div>
-                  <Typography type="h6" className="mb-2 text-foreground">By season</Typography>
-                  <div className="flex flex-col gap-2">
-                    {Object.entries(stats.by_season).map(([season, s]) => (
-                      <div key={season} className="rounded-lg border border-default-100 p-3">
-                        <Typography type="h6" as="div" className="text-foreground">{season}</Typography>
-                        <Typography type="body-sm" as="div" className="text-default-500">
-                          {s.storage} units · {s.items} items · {s.unpacked_items} unpacked
-                        </Typography>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </>
-            )}
-          </DrawerBody>
-        </DrawerContent>
-      </Drawer>
 
       <ConfirmDialog
         isOpen={bulkStoreOpen}
@@ -347,15 +297,6 @@ export default function ListPage() {
         onConfirm={confirmDelete}
         onClose={() => setDeleteTarget(null)}
       />
-    </div>
-  );
-}
-
-function Stat({ label, value }: { label: string; value: number }) {
-  return (
-    <div className="rounded-lg border border-default-100 bg-content2/40 p-3">
-      <Typography type="h4" as="div" className="text-secondary-300">{value}</Typography>
-      <Typography type="body-xs" as="div" className="text-default-500">{label}</Typography>
     </div>
   );
 }

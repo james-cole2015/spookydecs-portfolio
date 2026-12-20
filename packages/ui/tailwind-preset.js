@@ -94,11 +94,30 @@ export function spookySubContent(importMetaUrl) {
   ];
 }
 
-/** HeroUI plugin + brand theme + dark mode. Consume via `presets: [...]`. */
+/**
+ * iOS Safari zooms the page when a focused text field's computed font-size is
+ * under 16px. HeroUI's Input/Textarea/Autocomplete/NumberInput default to
+ * `text-small` (14px) at md AND sm, and ~160 call sites use them, so fix it once
+ * here instead of per form (#772). Scoped to touch devices so desktop keeps its
+ * denser 14px. `!important` is required: HeroUI sets the size with a utility
+ * class, and utilities are emitted after the base layer this rule lives in.
+ * Never fix this with `maximum-scale`/`user-scalable=no` in the viewport meta —
+ * that disables pinch-zoom for everyone (accessibility).
+ */
+function touchInputFontSize({ addBase }) {
+  addBase({
+    '@media (hover: none) and (pointer: coarse)': {
+      'input:not([type="file"]):not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]), textarea':
+        { fontSize: '16px !important' },
+    },
+  });
+}
+
+/** HeroUI plugin + brand theme + dark mode + touch input sizing. Consume via `presets: [...]`. */
 const spookyTailwindPreset = {
   theme: { extend: {} },
   darkMode: 'class',
-  plugins: [spookyHeroUI],
+  plugins: [spookyHeroUI, touchInputFontSize],
 };
 
 export default spookyTailwindPreset;

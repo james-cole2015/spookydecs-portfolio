@@ -97,7 +97,8 @@ test('storage coverage: pack → Item.Packed event → views → edit → Stored
     await page.getByTestId('mark-stored-btn').click();
     await page.getByTestId('confirm-mark-stored').click();
     await expect(page.getByText('Stored', { exact: true })).toBeVisible();
-    await expect(page.getByTestId(`remove-item-${item.id}`)).toHaveCount(0);
+    // Stored locks contents by disabling Remove (not hiding it) — sub_docs/storage.md, #634.
+    await expect(page.getByTestId(`remove-item-${item.id}`)).toBeDisabled();
     await page.getByTestId('mark-packed-btn').click();
     await page.getByTestId('confirm-mark-packed').click();
     await expect(page.getByText('Packed', { exact: true })).toBeVisible();
@@ -114,6 +115,7 @@ test('storage coverage: pack → Item.Packed event → views → edit → Stored
   });
 
   await test.step('Delete the empty tote', async () => {
+    await page.getByTestId('unit-actions-menu').click();
     await page.getByTestId('delete-btn').click();
     await page.getByTestId('confirm-delete').click();
     await page.waitForURL('**/storage');
@@ -180,6 +182,7 @@ test('storage coverage: supply tote — add supplies, delete is blocked while it
   });
 
   await test.step('Delete is blocked while supplies remain; removing them allows it', async () => {
+    await page.getByTestId('unit-actions-menu').click();
     await page.getByTestId('delete-btn').click();
     await page.getByTestId('confirm-delete').click();
     await expect(page.getByText(/Cannot delete a supply tote with supplies/)).toBeVisible();
@@ -188,6 +191,7 @@ test('storage coverage: supply tote — add supplies, delete is blocked while it
     await page.getByRole('button', { name: 'Remove supply' }).click();
     await page.getByRole('button', { name: 'Save Supplies' }).click();
     await page.waitForTimeout(500);
+    await page.getByTestId('unit-actions-menu').click();
     await page.getByTestId('delete-btn').click();
     await page.getByTestId('confirm-delete').click();
     await page.waitForURL('**/storage');
@@ -197,7 +201,8 @@ test('storage coverage: supply tote — add supplies, delete is blocked while it
 
 test('storage coverage: Self-contained unit created through the wizard holds its item', async ({ page, storage }) => {
   const { api, marker } = storage;
-  const item = await createSentinelItem(api, marker, 'self');
+  // The wizard only offers single-packed items. No location is set, so no unit is auto-created for it.
+  const item = await createSentinelItem(api, marker, 'self', { singlePacked: true });
   const name = `${marker} Self ${Date.now()}`;
 
   await page.goto('/storage/create');
@@ -213,6 +218,11 @@ test('storage coverage: Self-contained unit created through the wizard holds its
 
   const unit = unitsOf(await api('GET', '/storage')).find((u) => u.id === id);
   expect(unit).toMatchObject({ class_type: 'Self', location: LOCATION });
-  expect(unit.contents ?? [unit.item_id]).toContain(item.id);
+  // Created Empty around the item (#701): contents stays [], the item lives in assigned_item_id, and the list counts it (#778).
+  expect(unit.assigned_item_id).toBe(item.id);
+  expect(unit.contents_count).toBe(1);
+  // The detail page always lists a Self unit's item, even while the unit is Empty, and offers no Remove (#778).
+  await expect(page.getByTestId('assigned-item')).toContainText(item.id);
   await expect(page.getByTestId(`content-item-${item.id}`)).toBeVisible();
+  await expect(page.getByTestId(`remove-item-${item.id}`)).toHaveCount(0);
 });

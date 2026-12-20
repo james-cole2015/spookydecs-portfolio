@@ -229,7 +229,7 @@ export interface Cost {
   vendor?: string;
   manufacturer?: string;
   notes?: string;
-  receipt_data?: { url?: string };
+  receipt_data?: import('../lib/receiptData').ReceiptData;
   related_idea_id?: string;
 }
 

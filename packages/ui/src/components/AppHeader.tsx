@@ -24,6 +24,7 @@ import {
   DropdownTrigger,
   DropdownMenu,
   DropdownItem,
+  Avatar,
   Button,
   Chip,
 } from '@heroui/react';
@@ -50,6 +51,7 @@ import { useAuth } from '../hooks/useAuth';
 import { ThemeSwitch } from './ThemeSwitch';
 import { DemoResetBanner } from './DemoResetBanner';
 import { roleChipColor } from './chips';
+import { LogoMark } from './LogoMark';
 
 interface NavItem {
   label: string;
@@ -144,7 +146,7 @@ export function AppHeader({
         isMenuOpen={isMenuOpen}
         onMenuOpenChange={setIsMenuOpen}
         maxWidth="full"
-        className="mb-6 rounded-large"
+        className="mb-6 border-b border-divider bg-content1"
         isBordered
       >
         <NavbarContent justify="start" className="gap-2">
@@ -181,7 +183,8 @@ export function AppHeader({
               </DropdownMenu>
             </Dropdown>
           </NavbarItem>
-          <NavbarBrand className="gap-1">
+          <NavbarBrand className="gap-2">
+            <LogoMark size={24} />
             <span className="font-semibold text-foreground">SpookyDecs</span>
             <span className="hidden text-default-500 sm:inline"> – {pageTitle}</span>
           </NavbarBrand>
@@ -190,6 +193,7 @@ export function AppHeader({
         {/* Right cluster: identity, theme, logout. */}
         <NavbarContent justify="end" className="gap-3">
           <NavbarItem className="hidden items-center gap-2 sm:flex">
+            <Avatar name={name} size="sm" showFallback className="h-7 w-7 bg-primary/15 text-primary" />
             <span className="text-small text-default-600">{name}</span>
             {role && (
               <Chip size="sm" variant="flat" color={roleChipColor(role)} className="capitalize">
