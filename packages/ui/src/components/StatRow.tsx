@@ -5,6 +5,10 @@ export interface StatItem {
   value: number | string;
   /** Colored status dot before the number. Omit for a plain stat. */
   tone?: StatTone;
+  /** `layout="grid"` only: stat spans both cells (e.g. an odd last stat). */
+  span?: 2;
+  /** Tooltip / extra meaning that does not fit in the label. */
+  title?: string;
 }
 
 const DOT: Record<StatTone, string> = {
@@ -20,10 +24,41 @@ export interface StatRowProps {
   /** `onPanel` = light text for use inside a HeroBanner. */
   onPanel?: boolean;
   className?: string;
+  /** `row` (default) = wrapping flex row; `grid` = 2-col grid, centered stats, dot beside the label. */
+  layout?: 'row' | 'grid';
+  /** `sm` = tighter number size (grid layout). Default `md`. */
+  size?: 'md' | 'sm';
 }
 
 /** Row of number + label stats, optionally with a colored dot. No emoji. */
-export function StatRow({ stats, onPanel = false, className = '' }: StatRowProps) {
+export function StatRow({ stats, onPanel = false, className = '', layout = 'row', size = 'md' }: StatRowProps) {
+  if (layout === 'grid') {
+    return (
+      <dl className={`grid grid-cols-2 content-start items-start gap-x-4 gap-y-3 ${className}`}>
+        {stats.map((s) => (
+          <div
+            key={s.label}
+            title={s.title}
+            className={`flex flex-col items-center text-center ${s.span === 2 ? 'col-span-2' : ''}`}
+          >
+            <dd
+              className={`font-semibold tabular-nums ${size === 'sm' ? 'text-2xl' : 'text-3xl'} ${
+                onPanel ? 'text-white' : 'text-foreground'
+              }`}
+            >
+              {s.value}
+            </dd>
+            <dt className={`order-last text-tiny ${onPanel ? 'text-primary-200' : 'text-default-500'}`}>
+              {s.tone && (
+                <span aria-hidden="true" className={`mr-1.5 inline-block h-2 w-2 rounded-full align-middle ${DOT[s.tone]}`} />
+              )}
+              {s.label}
+            </dt>
+          </div>
+        ))}
+      </dl>
+    );
+  }
   return (
     <dl className={`flex flex-wrap gap-x-8 gap-y-3 ${className}`}>
       {stats.map((s) => (
