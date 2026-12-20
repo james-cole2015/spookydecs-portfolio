@@ -15,14 +15,14 @@ import {
   type SectionRow, type SectionNavItem,
 } from '@spookydecs/ui';
 import { fetchItemById, cascadePreview, cascadeDelete } from '../api/itemsApi';
-import { getMaintenanceRecords, getMaintenancePageUrl } from '../api/maintenanceApi';
+import { getMaintenanceRecords, getMaintenancePageUrl, fetchOverdueSummary } from '../api/maintenanceApi';
 import {
   type Item, type MaintenanceRecord, type CascadePreview,
-  type GenerationHistoryEntry,
+  type GenerationHistoryEntry, type OverdueSummaryResponse,
 } from '../api/types';
 import {
   CLASS_ICONS, STATUS_CHIP_COLORS, itemPath, labelFor, RETIRE_REASONS, DISPOSAL_METHODS,
-  getOverdueSummary, daysOverdue,
+  getOverdueSummary,
 } from '../config/itemsConfig';
 import RetireItemModal from '../components/RetireItemModal';
 import { MoreVertical, Pencil, Trash2, ExternalLink, Archive, Package, AlertTriangle, Clock } from 'lucide-react';
@@ -62,6 +62,7 @@ export default function DetailPage() {
   const [item, setItem]               = useState<Item | null>(null);
   const [maintenance, setMaint]       = useState<MaintenanceRecord[]>([]);
   const [maintUrl, setMaintUrl]       = useState<string | null>(null);
+  const [overdueSummary, setOverdueSummary] = useState<OverdueSummaryResponse | null>(null);
   const [relatedUrls, setRelatedUrls] = useState<RelatedUrls>({ storage: '', finance: '', maintenance: '', images: '', ideas: '' });
   const [loading, setLoading]         = useState(true);
   const [error, setError]             = useState<string | null>(null);
@@ -79,11 +80,13 @@ export default function DetailPage() {
     setLoading(true);
     setError(null);
     try {
-      const [fetched, maintRecords, mUrl] = await Promise.all([
+      const [fetched, maintRecords, mUrl, summary] = await Promise.all([
         fetchItemById(id, true),
         getMaintenanceRecords(id, 100).catch(() => []),
         getMaintenancePageUrl(id).catch(() => null),
+        fetchOverdueSummary(),
       ]);
+      setOverdueSummary(summary);
       setItem(fetched);
       setMaint(maintRecords);
       setMaintUrl(mUrl);
@@ -136,7 +139,7 @@ export default function DetailPage() {
     r => r.record_type === 'repair' && r.status !== 'completed' && r.status !== 'cancelled'
   );
   const repairData   = item.maintenance?.repair_data ?? {};
-  const overdue      = getOverdueSummary(item);
+  const overdue      = getOverdueSummary(item, overdueSummary);
   const overdueRows  = overdue?.entries.slice(0, 3) ?? [];
   const overdueMore  = overdue ? overdue.count - overdueRows.length : 0;
   const blockerRecord = repairData.operational_blocker_record_id
@@ -483,17 +486,24 @@ export default function DetailPage() {
             </Button>
           ) : undefined}
         >
-          {/* Overdue Work (#843): entries carry no title or link target, so rows show the record id. */}
+          {/* Overdue Work (#843/#875): rows come from the maintenance summary and link to the record page. */}
           {overdue && (
             <Subsection title="Overdue Work">
               {overdueRows.map(e => (
                 <div key={e.record_id} className="rounded-lg border border-default-200 p-3 mb-2 text-sm">
                   <div className="flex items-center justify-between gap-2 text-xs text-foreground-400 mb-1">
                     <span className="capitalize">{e.record_type ?? 'record'}{e.criticality ? ` · ${e.criticality}` : ''}</span>
-                    {e.bucket_end && <span>{daysOverdue(e.bucket_end)} days overdue</span>}
+                    {typeof e.days_overdue === 'number' && <span>{e.days_overdue} days overdue</span>}
                   </div>
                   <p className="font-medium">{e.bucket ?? 'Unknown bucket'}{e.bucket_end ? <span className="text-xs text-foreground-400 font-normal"> ended {e.bucket_end}</span> : null}</p>
-                  <p className="font-mono text-xs text-foreground-500">{e.record_id}</p>
+                  {maintUrl ? (
+                    <a href={`${maintUrl}/${encodeURIComponent(e.record_id)}`} target="_blank" rel="noopener noreferrer"
+                      className="text-xs text-primary hover:underline">
+                      {e.title || e.record_id}
+                    </a>
+                  ) : (
+                    <p className="text-xs text-foreground-500">{e.title || e.record_id}</p>
+                  )}
                 </div>
               ))}
               {overdueMore > 0 && maintUrl && (
