@@ -3,18 +3,20 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Chip } from '@heroui/react';
-import { Boxes, Plus, Wrench, BarChart3 } from 'lucide-react';
+import { Boxes, Plus, Wrench, Clock, BarChart3 } from 'lucide-react';
 import { HeroBanner, ActionRow, ErrorState, type StatItem } from '@spookydecs/ui';
 import { fetchAllItems } from '../api/itemsApi';
-import { CLASS_HIERARCHY } from '../config/itemsConfig';
+import { CLASS_HIERARCHY, countOverdueItems } from '../config/itemsConfig';
 
 interface Counts {
   total: number;
   byClass: Record<string, number>;
   flagged: number;
+  /** Items (not records) with at least one overdue record (C5). */
+  overdueItems: number;
 }
 
-const EMPTY: Counts = { total: 0, byClass: {}, flagged: 0 };
+const EMPTY: Counts = { total: 0, byClass: {}, flagged: 0, overdueItems: 0 };
 
 export default function LandingPage() {
   const navigate = useNavigate();
@@ -32,7 +34,7 @@ export default function LandingPage() {
         const flagged = items.filter(
           (i) => i.maintenance?.repair_data?.needs_repair || i.operational_status === false,
         ).length;
-        setCounts({ total: items.length, byClass, flagged });
+        setCounts({ total: items.length, byClass, flagged, overdueItems: countOverdueItems(items) });
       })
       .catch((e) => setError(e instanceof Error ? e.message : 'Failed to load items.'));
   };
@@ -78,6 +80,19 @@ export default function LandingPage() {
           trailing={
             <Chip size="sm" variant="flat" color={counts.flagged > 0 ? 'warning' : 'success'}>
               {counts.flagged > 0 ? `${counts.flagged} flagged` : 'All clear'}
+            </Chip>
+          }
+        />
+        <ActionRow
+          Icon={Clock}
+          title="Overdue Maintenance"
+          description="Items with at least one overdue record. Counts items, not records."
+          onPress={() => navigate('/items?maintenance=overdue')}
+          trailing={
+            <Chip size="sm" variant="flat" color={counts.overdueItems > 0 ? 'danger' : 'success'}>
+              {counts.overdueItems > 0
+                ? `${counts.overdueItems} item${counts.overdueItems === 1 ? '' : 's'}`
+                : 'All clear'}
             </Chip>
           }
         />

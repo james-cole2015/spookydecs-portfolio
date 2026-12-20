@@ -1,6 +1,7 @@
 // Items sub configuration — typed port of item-config.js (#332)
 import { Sparkles, Lightbulb, Plug, type LucideIcon } from 'lucide-react';
 import type { ChipColor, FilterOption } from '@spookydecs/ui';
+import type { Item, OverdueEntry } from '../api/types';
 
 export const CLASS_HIERARCHY: Record<string, { types: string[]; icon: string }> = {
   Decoration: { types: ['Inflatable', 'Animatronic', 'Static Prop'], icon: '🎃' },
@@ -160,6 +161,7 @@ export const FILTER_OPTIONS: Record<string, FilterOption[]> = {
     { value: '', label: 'All' },
     { value: 'needs_repair', label: 'Needs Repair' },
     { value: 'non_operational', label: 'Non-Operational' },
+    { value: 'overdue', label: 'Overdue' },
   ],
 };
 
@@ -222,3 +224,59 @@ export const STATUS_CHIP_COLORS: Record<string, ChipColor> = {
   TearDown: 'warning',
   Retired: 'danger',
 };
+
+// ── Overdue maintenance (#843, contract C5/C6) ─────────────────────────────
+// item.maintenance.overdue_data.records is a map keyed by violation id. Overdue = at least
+// one entry. Retired items never show it (retire resolves violations without an event, so
+// stale data can linger on the item).
+
+export interface OverdueSummary {
+  overdue: true;
+  count: number;
+  /** bucket label of the entry with the earliest bucket_end */
+  oldestBucket: string;
+  oldestBucketEnd: string;
+  /** entries sorted oldest bucket_end first (entries with no bucket_end last) */
+  entries: OverdueEntry[];
+}
+
+export function getOverdueSummary(item: Pick<Item, 'status' | 'maintenance'>): OverdueSummary | null {
+  if (item.status === 'Retired') return null;
+  const records = item.maintenance?.overdue_data?.records;
+  if (!records) return null;
+  const entries = Object.values(records).filter((e): e is OverdueEntry => !!e);
+  if (entries.length === 0) return null;
+  const sorted = [...entries].sort((a, b) => {
+    if (!a.bucket_end && !b.bucket_end) return 0;
+    if (!a.bucket_end) return 1;
+    if (!b.bucket_end) return -1;
+    return a.bucket_end < b.bucket_end ? -1 : a.bucket_end > b.bucket_end ? 1 : 0;
+  });
+  const oldest = sorted[0];
+  return {
+    overdue: true,
+    count: sorted.length,
+    oldestBucket: oldest.bucket ?? '',
+    oldestBucketEnd: oldest.bucket_end ?? '',
+    entries: sorted,
+  };
+}
+
+/** Chip text: "Overdue" for one record, "N Overdue" for several. */
+export function overdueChipLabel(count: number): string {
+  return count > 1 ? `${count} Overdue` : 'Overdue';
+}
+
+/** Whole days between bucket_end (ISO date) and today; 0 if unparseable or in the future. */
+export function daysOverdue(bucketEnd: string | undefined, today: Date = new Date()): number {
+  if (!bucketEnd) return 0;
+  const end = Date.parse(bucketEnd.length === 10 ? `${bucketEnd}T00:00:00Z` : bucketEnd);
+  if (Number.isNaN(end)) return 0;
+  const t = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
+  return Math.max(0, Math.floor((t - end) / 86400000));
+}
+
+/** Items (not records) with at least one overdue record: the landing tile count (C5). */
+export function countOverdueItems(items: Pick<Item, 'status' | 'maintenance'>[]): number {
+  return items.filter((i) => getOverdueSummary(i) !== null).length;
+}

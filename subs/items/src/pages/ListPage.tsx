@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Button } from '@heroui/react';
 import { Plus } from 'lucide-react';
-import { Breadcrumbs, PageHeader, LoadingState, ErrorState, FilterBar, useAuth, useToast, type FilterOption } from '@spookydecs/ui';
+import { Breadcrumbs, PageHeader, LoadingState, ErrorState, EmptyState, FilterBar, useAuth, useToast, type FilterOption } from '@spookydecs/ui';
 import { fetchAllItems } from '../api/itemsApi';
 import { type Item } from '../api/types';
 import {
@@ -13,6 +13,7 @@ import {
   FILTER_LABELS,
   CLASS_HIERARCHY,
   readFilters,
+  getOverdueSummary,
   itemPath,
 } from '../config/itemsConfig';
 import { ItemsCards } from '../components/ItemsCards';
@@ -28,6 +29,7 @@ function applyFilters(items: Item[], f: Filters): Item[] {
     if (f.class_type && item.class_type !== f.class_type) return false;
     if (f.status && item.status !== f.status) return false;
     if (f.maintenance === 'needs_repair' && !item.maintenance?.repair_data?.needs_repair) return false;
+    if (f.maintenance === 'overdue' && !getOverdueSummary(item)) return false;
     if (f.maintenance === 'non_operational' && item.operational_status !== false) return false;
     return true;
   });
@@ -88,6 +90,10 @@ export default function ListPage() {
     setSearchParams(params, { replace: true });
   }
 
+  // Filter-aware empty copy only when maintenance=overdue is the sole active filter (#843).
+  const overdueOnly = filters.maintenance === 'overdue'
+    && !FILTER_KEYS.some((k) => k !== 'maintenance' && filters[k]);
+
   if (loading) return <LoadingState />;
   if (error)   return <ErrorState message={error} onRetry={loadData} />;
 
@@ -116,6 +122,12 @@ export default function ListPage() {
       />
       <ItemsCards
         items={filtered}
+        emptyOverride={overdueOnly ? (
+          <div className="flex flex-col items-center">
+            <EmptyState title="No overdue items" message="No items have overdue maintenance." />
+            <Button size="sm" variant="flat" onPress={() => updateFilters({ ...filters, maintenance: '' })}>Clear filter</Button>
+          </div>
+        ) : undefined}
         onView={(id) => navigate(itemPath(id))}
         onEdit={(id) => navigate(itemPath(id, '/edit'))}
         onDelete={async (id) => {
