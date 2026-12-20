@@ -445,6 +445,18 @@ export function getBucketForDate(date: Date = new Date()): string {
   return `${date.getFullYear()} ${type}`;
 }
 
+const BUCKET_RE = /^\d{4} (Off-Season|Halloween|Christmas)$/;
+
+/**
+ * Strict season-bucket check (#877), mirrors maint_dates.is_valid_bucket: the full string
+ * must be "{YYYY} Off-Season|Halloween|Christmas", case-sensitive, no surrounding whitespace.
+ * (JS `$` without the m flag matches only at end of input, so a trailing newline fails,
+ * matching Python's \Z.)
+ */
+export function isValidBucket(value: unknown): value is string {
+  return typeof value === 'string' && BUCKET_RE.test(value);
+}
+
 /** The season bucket we are currently in, per today's calendar date. */
 export function getCurrentBucket(): string {
   return getBucketForDate(new Date());

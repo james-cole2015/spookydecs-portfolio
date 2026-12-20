@@ -7,6 +7,8 @@
  * exactly from the original.
  */
 
+import { getSeasonBucketForDate } from '../config/deploymentsConfig';
+
 function auth() {
   return window.SpookyAuth;
 }
@@ -162,6 +164,8 @@ export async function createRepairRecord(input: RepairRecordInput): Promise<stri
     ...input,
     record_type: 'repair',
     status: 'scheduled',
+    // The maintenance API 400s on open records without a season bucket (#877).
+    date_scheduled: getSeasonBucketForDate(),
   });
   const recordId = res?.data?.record_id;
   if (!recordId) throw new Error('Repair record created but no record_id was returned');

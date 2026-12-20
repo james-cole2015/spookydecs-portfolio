@@ -118,7 +118,7 @@ test('admin: place photo — attach to an item, an idea and a maintenance record
   const idea = await createSentinelIdea(api, 'place idea');
   const mItem = await createSentinelItem(api, 'place maint');
   const mrec = await api('POST', '/admin/maintenance-records', {
-    item_id: mItem.id, record_type: 'maintenance', category: 'cleaning', status: 'scheduled', title: `${SENTINEL_MARKER} place record`,
+    item_id: mItem.id, record_type: 'maintenance', category: 'cleaning', status: 'scheduled', date_scheduled: `${new Date().getFullYear()} Off-Season`, title: `${SENTINEL_MARKER} place record`,
     description: '', performed_by: 'e2e-suite', materials_used: [], cost_record_ids: [], total_cost: 0,
     attachments: { before_photos: [], after_photos: [], documentation: [] },
   });
