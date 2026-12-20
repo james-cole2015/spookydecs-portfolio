@@ -22,9 +22,10 @@ import {
 } from '../api/types';
 import {
   CLASS_ICONS, STATUS_CHIP_COLORS, itemPath, labelFor, RETIRE_REASONS, DISPOSAL_METHODS,
+  getOverdueSummary, daysOverdue,
 } from '../config/itemsConfig';
 import RetireItemModal from '../components/RetireItemModal';
-import { MoreVertical, Pencil, Trash2, ExternalLink, Archive, Package, AlertTriangle } from 'lucide-react';
+import { MoreVertical, Pencil, Trash2, ExternalLink, Archive, Package, AlertTriangle, Clock } from 'lucide-react';
 import { usePhotoUpload } from '@spookydecs/ui';
 
 interface RelatedUrls {
@@ -135,6 +136,9 @@ export default function DetailPage() {
     r => r.record_type === 'repair' && r.status !== 'completed' && r.status !== 'cancelled'
   );
   const repairData   = item.maintenance?.repair_data ?? {};
+  const overdue      = getOverdueSummary(item);
+  const overdueRows  = overdue?.entries.slice(0, 3) ?? [];
+  const overdueMore  = overdue ? overdue.count - overdueRows.length : 0;
   const blockerRecord = repairData.operational_blocker_record_id
     ? maintenance.find(r => r.id === repairData.operational_blocker_record_id) ?? null
     : null;
@@ -356,10 +360,24 @@ export default function DetailPage() {
                 ? <Chip size="sm" variant="flat" color="danger">Non-Operational</Chip>
                 : <Chip size="sm" variant="flat" color="success">Operational</Chip>}
               {repairData.needs_repair && <Chip size="sm" variant="flat" color="warning">Needs Repair</Chip>}
+              {overdue && <Chip size="sm" variant="flat" color="danger">Overdue</Chip>}
             </div>
-            {(where || activeRepairs.length > 0) && (
+            {(where || activeRepairs.length > 0 || overdue) && (
               <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
                 {where && <WhereLine tone={where.tone}>{where.text}</WhereLine>}
+                {overdue && (
+                  <button
+                    type="button"
+                    onClick={() => scrollTo('maintenance')}
+                    className="inline-flex items-center gap-1.5 rounded-medium bg-danger/15 px-2.5 py-1 text-small font-medium text-danger-700 hover:bg-danger/25 dark:text-danger"
+                  >
+                    <Clock size={14} aria-hidden="true" />
+                    {overdue.count === 1
+                      ? '1 overdue record'
+                      : `${overdue.count} overdue records`}
+                    {overdue.oldestBucket ? ` · ${overdue.count === 1 ? '' : 'oldest '}${overdue.oldestBucket}` : ''}
+                  </button>
+                )}
                 {activeRepairs.length > 0 && (
                   <button
                     type="button"
@@ -465,6 +483,28 @@ export default function DetailPage() {
             </Button>
           ) : undefined}
         >
+          {/* Overdue Work (#843): entries carry no title or link target, so rows show the record id. */}
+          {overdue && (
+            <Subsection title="Overdue Work">
+              {overdueRows.map(e => (
+                <div key={e.record_id} className="rounded-lg border border-default-200 p-3 mb-2 text-sm">
+                  <div className="flex items-center justify-between gap-2 text-xs text-foreground-400 mb-1">
+                    <span className="capitalize">{e.record_type ?? 'record'}{e.criticality ? ` · ${e.criticality}` : ''}</span>
+                    {e.bucket_end && <span>{daysOverdue(e.bucket_end)} days overdue</span>}
+                  </div>
+                  <p className="font-medium">{e.bucket ?? 'Unknown bucket'}{e.bucket_end ? <span className="text-xs text-foreground-400 font-normal"> ended {e.bucket_end}</span> : null}</p>
+                  <p className="font-mono text-xs text-foreground-500">{e.record_id}</p>
+                </div>
+              ))}
+              {overdueMore > 0 && maintUrl && (
+                <a href={maintUrl} target="_blank" rel="noopener noreferrer"
+                  className="text-xs text-primary hover:underline">
+                  See {overdueMore} more {overdueMore === 1 ? 'record' : 'records'} →
+                </a>
+              )}
+            </Subsection>
+          )}
+
           {/* Repair Records */}
           <Subsection title="Repair Records">
             <div className="flex gap-2 mb-2">
@@ -472,6 +512,7 @@ export default function DetailPage() {
                 ? <Chip size="sm" color="success" variant="flat">Operational</Chip>
                 : <Chip size="sm" color="danger"  variant="flat">Non-Operational</Chip>}
               {repairData.needs_repair && <Chip size="sm" color="warning" variant="flat">Needs Repair</Chip>}
+              {overdue && <Chip size="sm" color="danger" variant="flat">Overdue</Chip>}
             </div>
             {featuredRepair ? (
               <>

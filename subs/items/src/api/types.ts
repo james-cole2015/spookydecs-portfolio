@@ -45,8 +45,23 @@ export interface GenerationHistoryEntry {
   due_date: string;
 }
 
+/** One overdue maintenance record, keyed by violation id in OverdueData.records (C6, #843). */
+export interface OverdueEntry {
+  record_id: string;
+  bucket?: string;      // display label, e.g. "2026 Off-Season"
+  bucket_end?: string;  // ISO date the bucket ended
+  record_type?: string; // inspection | maintenance | repair
+  criticality?: string;
+}
+
+export interface OverdueData {
+  records?: Record<string, OverdueEntry>;
+  updated_at?: string;
+}
+
 export interface MaintenanceData {
   repair_data?: RepairData;
+  overdue_data?: OverdueData;
   inspection_data?: InspectionData;
   maintenance_data?: RecurringMaintenanceData;
   generation_history?: GenerationHistoryEntry[];
