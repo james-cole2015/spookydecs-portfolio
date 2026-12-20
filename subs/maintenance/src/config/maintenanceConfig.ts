@@ -210,14 +210,12 @@ export function formatDateTime(isoString?: string): string {
 }
 
 /**
- * Format a date_scheduled value, which may be a season bucket string
- * ("2026 Halloween") or a legacy ISO date string.
+ * Format a date_scheduled value: a season bucket string ("2026 Halloween"), shown as-is.
+ * Legacy ISO values no longer exist (#877); empty reads "Not scheduled".
  */
 export function formatScheduledDate(value?: string): string {
   if (!value) return 'Not scheduled';
-  const parsed = new Date(value);
-  if (isNaN(parsed.getTime())) return value;
-  return parsed.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+  return value;
 }
 
 export function formatCurrency(amount?: number | null): string {
@@ -466,19 +464,14 @@ export function getCurrentBucket(): string {
  * Sortable rank for a season bucket, so buckets can be compared across years.
  * Returns null when the value is absent or can't be placed on the timeline —
  * callers should treat null as "not scheduled" rather than coercing it.
- * Legacy ISO date_scheduled values (pre-bucket records) are ranked by the bucket
- * their date falls in.
+ * Only strict buckets (isValidBucket) are placeable; ISO or malformed values return null (#877).
  */
 export function bucketRank(value?: string): number | null {
-  if (!value) return null;
+  if (!isValidBucket(value)) return null;
   const [yearPart, ...typeParts] = value.split(' ');
-  const year = parseInt(yearPart, 10);
   const type = typeParts.join(' ');
-  if (!isNaN(year) && type in SEASON_TYPE_ORDER) return year * 3 + SEASON_TYPE_ORDER[type];
-
-  const parsed = new Date(value);
-  if (!isNaN(parsed.getTime())) return bucketRank(getBucketForDate(parsed));
-  return null;
+  if (!(type in SEASON_TYPE_ORDER)) return null;
+  return parseInt(yearPart, 10) * 3 + SEASON_TYPE_ORDER[type];
 }
 
 export type RecordClass = 'current' | 'upcoming' | 'completed' | 'unscheduled' | 'cancelled';
