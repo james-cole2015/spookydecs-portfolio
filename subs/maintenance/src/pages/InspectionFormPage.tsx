@@ -17,13 +17,15 @@ import {
 import { Plus, Trash2, CheckCircle2 } from 'lucide-react';
 import { Breadcrumbs, LoadingState, ErrorState, Typography, useToast, ConfirmDialog } from '@spookydecs/ui';
 import { recordsAPI, itemsAPI } from '../api/maintenanceApi';
-import { formatRecordType, type MaintenanceRecord, type Item } from '../config/maintenanceConfig';
+import { formatRecordType, bucketChoices, nextOffSeasonBucket, type MaintenanceRecord, type Item } from '../config/maintenanceConfig';
 
 interface Task {
   title: string;
   record_type: string;
   priority: string;
   description: string;
+  /** '' = untouched: follows the default (next Off-Season) as the inspection date changes. */
+  date_scheduled: string;
 }
 
 interface InspectionFormValues {
@@ -69,6 +71,12 @@ export default function InspectionFormPage() {
   });
   const { fields, append, remove } = useFieldArray({ control, name: 'tasks' });
   const result = watch('result');
+  const inspectionDate = watch('inspection_date');
+  // Bucket choices follow the inspection date; fall back to today while the field is cleared.
+  const bucketDate = /^\d{4}-\d{2}-\d{2}$/.test(inspectionDate) ? inspectionDate : today;
+  const choices = bucketChoices(bucketDate);
+  const defaultBucket = nextOffSeasonBucket(bucketDate);
+  const resolveBucket = (chosen: string) => (chosen && choices.includes(chosen) ? chosen : defaultBucket);
 
   useEffect(() => {
     (async () => {
@@ -93,7 +101,7 @@ export default function InspectionFormPage() {
   // Seed a first task when switching to maintenance_required (mirrors vanilla behavior).
   useEffect(() => {
     if (result === 'maintenance_required' && fields.length === 0) {
-      append({ title: '', record_type: 'repair', priority: 'medium', description: '' });
+      append({ title: '', record_type: 'repair', priority: 'medium', description: '', date_scheduled: '' });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [result]);
@@ -112,7 +120,7 @@ export default function InspectionFormPage() {
         toast.showError('At least one maintenance task is required');
         return;
       }
-      payload.tasks = tasks;
+      payload.tasks = tasks.map((t) => ({ ...t, date_scheduled: resolveBucket(t.date_scheduled) }));
     } else if (values.result === 'failed') {
       if (!values.retirement_reason) {
         toast.showError('Retirement reason is required');
@@ -263,7 +271,7 @@ export default function InspectionFormPage() {
                 size="sm"
                 variant="flat"
                 startContent={<Plus size={14} />}
-                onPress={() => append({ title: '', record_type: 'repair', priority: 'medium', description: '' })}
+                onPress={() => append({ title: '', record_type: 'repair', priority: 'medium', description: '', date_scheduled: '' })}
               >
                 Add Task
               </Button>
@@ -309,6 +317,23 @@ export default function InspectionFormPage() {
                           <SelectItem key="low">Low</SelectItem>
                           <SelectItem key="medium">Medium</SelectItem>
                           <SelectItem key="high">High</SelectItem>
+                        </Select>
+                      )}
+                    />
+                    <Controller
+                      control={control}
+                      name={`tasks.${index}.date_scheduled`}
+                      render={({ field }) => (
+                        <Select
+                          label="Scheduled for"
+                          size="sm"
+                          disallowEmptySelection
+                          selectedKeys={[resolveBucket(field.value)]}
+                          onChange={(e) => e.target.value && field.onChange(e.target.value)}
+                        >
+                          {choices.map((b) => (
+                            <SelectItem key={b}>{b}</SelectItem>
+                          ))}
                         </Select>
                       )}
                     />

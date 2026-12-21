@@ -450,6 +450,44 @@ export function isValidBucket(value: unknown): value is string {
   return typeof value === 'string' && BUCKET_RE.test(value);
 }
 
+const BUCKET_TYPES = ['Off-Season', 'Halloween', 'Christmas'] as const;
+
+function toLocalDate(date: Date | string): Date {
+  if (typeof date !== 'string') return date;
+  const [y, m, d] = date.slice(0, 10).split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
+
+/**
+ * Mirror of maint_dates.next_off_season_bucket (#891): the Off-Season repairs wait for.
+ * Jan-Aug -> this year's Off-Season (window already open); Sep-Dec -> next year's.
+ * Held in step by the shared parity fixture — change both together.
+ */
+export function nextOffSeasonBucket(date: Date | string = new Date()): string {
+  const d = toLocalDate(date);
+  return `${d.getMonth() <= 7 ? d.getFullYear() : d.getFullYear() + 1} Off-Season`;
+}
+
+/**
+ * Mirror of maint_dates.bucket_choices (#891): the date's own bucket followed by the next
+ * `count - 1` buckets (Off-Season -> Halloween -> Christmas -> next year's Off-Season).
+ */
+export function bucketChoices(date: Date | string = new Date(), count = 4): string[] {
+  const [yearStr, type] = getBucketForDate(toLocalDate(date)).split(' ');
+  let year = Number(yearStr);
+  let idx = BUCKET_TYPES.indexOf(type as (typeof BUCKET_TYPES)[number]);
+  const out: string[] = [];
+  for (let i = 0; i < count; i++) {
+    out.push(`${year} ${BUCKET_TYPES[idx]}`);
+    idx += 1;
+    if (idx === BUCKET_TYPES.length) {
+      idx = 0;
+      year += 1;
+    }
+  }
+  return out;
+}
+
 /** The season bucket we are currently in, per today's calendar date. */
 export function getCurrentBucket(): string {
   return getBucketForDate(new Date());
