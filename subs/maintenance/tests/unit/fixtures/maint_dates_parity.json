@@ -45,27 +45,6 @@
       "expected": "2027-04-01"
     },
     {
-      "frequency": "quarterly",
-      "from_date": "2026-01-31",
-      "season": null,
-      "task_type": "inspection",
-      "expected": "2026-04-30"
-    },
-    {
-      "frequency": "monthly",
-      "from_date": "2026-01-31",
-      "season": null,
-      "task_type": "inspection",
-      "expected": "2026-02-28"
-    },
-    {
-      "frequency": "monthly",
-      "from_date": "2026-05-15",
-      "season": null,
-      "task_type": "cleaning",
-      "expected": "2026-06-15"
-    },
-    {
       "frequency": "seasonal",
       "from_date": "2030-03-01",
       "season": "Halloween",
@@ -241,5 +220,20 @@
       null,
       12345
     ]
-  }
+  },
+  "next_off_season_bucket": [
+    {"date": "2026-01-01", "expected": "2026 Off-Season"},
+    {"date": "2026-02-15", "expected": "2026 Off-Season"},
+    {"date": "2026-08-31", "expected": "2026 Off-Season"},
+    {"date": "2026-09-01", "expected": "2027 Off-Season"},
+    {"date": "2026-10-31", "expected": "2027 Off-Season"},
+    {"date": "2026-11-01", "expected": "2027 Off-Season"},
+    {"date": "2026-12-31", "expected": "2027 Off-Season"},
+    {"date": "2027-01-01", "expected": "2027 Off-Season"}
+  ],
+  "bucket_choices": [
+    {"date": "2026-12-05", "count": 4, "expected": ["2026 Christmas", "2027 Off-Season", "2027 Halloween", "2027 Christmas"]},
+    {"date": "2026-02-15", "count": 4, "expected": ["2026 Off-Season", "2026 Halloween", "2026 Christmas", "2027 Off-Season"]},
+    {"date": "2026-10-02", "count": 4, "expected": ["2026 Halloween", "2026 Christmas", "2027 Off-Season", "2027 Halloween"]}
+  ]
 }

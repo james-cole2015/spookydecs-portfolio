@@ -7,7 +7,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import fixture from './fixtures/maint_dates_parity.json';
-import { calculateNextDueDate, getBucketForDate, isValidBucket } from '../../src/config/maintenanceConfig';
+import { bucketChoices, nextOffSeasonBucket, calculateNextDueDate, formatFrequency, getBucketForDate, getFrequencyOptions, isValidBucket } from '../../src/config/maintenanceConfig';
 
 const local = (iso: string): Date => {
   const [y, m, d] = iso.slice(0, 10).split('-').map(Number);
@@ -39,4 +39,36 @@ describe('is_valid_bucket parity', () => {
     it(`rejects ${JSON.stringify(v)}`, () => expect(isValidBucket(v)).toBe(false));
   });
   it('rejects a trailing newline (full-string match)', () => expect(isValidBucket('2026 Halloween\n')).toBe(false));
+});
+
+describe('next_off_season_bucket parity (#891)', () => {
+  fixture.next_off_season_bucket.forEach((c) => {
+    it(`next off-season for ${c.date}`, () => {
+      expect(nextOffSeasonBucket(local(c.date))).toBe(c.expected);
+      expect(nextOffSeasonBucket(c.date)).toBe(c.expected);
+    });
+  });
+});
+
+describe('bucket_choices parity (#891)', () => {
+  fixture.bucket_choices.forEach((c) => {
+    it(`choices for ${c.date}`, () => expect(bucketChoices(local(c.date), c.count)).toEqual(c.expected));
+  });
+});
+
+describe('dropped frequencies (#862)', () => {
+  it('no longer offers monthly or quarterly', () => {
+    expect(getFrequencyOptions().map((o) => o.value)).toEqual(['annual', 'seasonal', 'pre_season', 'post_season']);
+  });
+  it('still renders legacy labels for existing records', () => {
+    expect(formatFrequency('monthly')).toBe('Monthly');
+    expect(formatFrequency('quarterly')).toBe('Quarterly');
+  });
+  it('treats legacy frequencies like annual', () => {
+    const from = local('2026-03-01');
+    const today = local(fixture.today);
+    const annual = ymd(calculateNextDueDate('annual', from, null, 'cleaning', today));
+    expect(ymd(calculateNextDueDate('monthly', from, null, 'cleaning', today))).toBe(annual);
+    expect(ymd(calculateNextDueDate('quarterly', from, null, 'cleaning', today))).toBe(annual);
+  });
 });
