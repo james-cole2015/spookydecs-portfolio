@@ -221,10 +221,10 @@
               <line x1="305" y1="132" x2="335" y2="132" stroke="#FF9900" stroke-width="1" stroke-dasharray="4,3"/>
 
               <!-- API LAYER -->
-              <g class="arch-node" data-id="apigw" data-label="API Gateway (HTTP API)" data-desc="A single regional HTTP API Gateway routes requests to all Lambda functions across all 14 subsystems. It handles CORS with multi-origin support (dev and prod domains), forwards Cognito-validated requests downstream, and maps paths like /items, /inspector, /iris/chat, etc. to their respective Lambda handlers.">
+              <g class="arch-node" data-id="apigw" data-label="API Gateway (REST API)" data-desc="A regional REST API Gateway routes requests to all Lambda functions across all 14 subsystems, with prod, demo and dev stages. Dev has its own dedicated API that calls only dev copies of the functions, so dev traffic can never reach prod or demo data. It handles CORS with multi-origin support (dev and prod domains), forwards Cognito-validated requests downstream, and maps paths like /items, /inspector, /iris/chat, etc. to their respective Lambda handlers.">
                 <rect x="170" y="194" width="300" height="52" rx="6" fill="#1a1a24" stroke="#374151" stroke-width="1.5" class="node-rect"/>
                 <text x="320" y="216" text-anchor="middle" fill="#e5e7eb" font-size="12" font-weight="600" font-family="Inter, sans-serif">API Gateway</text>
-                <text x="320" y="233" text-anchor="middle" fill="#6b7280" font-size="10" font-family="Inter, sans-serif">HTTP API · Regional · Multi-origin CORS</text>
+                <text x="320" y="233" text-anchor="middle" fill="#6b7280" font-size="10" font-family="Inter, sans-serif">REST API · Regional · Multi-origin CORS</text>
               </g>
 
               <!-- COMPUTE LAYER -->
@@ -233,7 +233,7 @@
                 <text x="260" y="304" text-anchor="middle" fill="#e5e7eb" font-size="12" font-weight="600" font-family="Inter, sans-serif">Lambda Functions</text>
                 <text x="260" y="321" text-anchor="middle" fill="#6b7280" font-size="10" font-family="Inter, sans-serif">15+ handlers · Python 3.12 · Node.js 20.x</text>
               </g>
-              <g class="arch-node" data-id="bedrock" data-label="AWS Bedrock (Claude)" data-desc="Multiple AI workloads run through AWS Bedrock. Iris (admin assistant) uses Claude 3.5 Sonnet with a 10-iteration agentic tool-calling loop. Inspector Gadget uses Claude Sonnet 4.6 for read-only violation enrichment and staged resolution pre-staging. Igor — the Ideas enrichment agent — is a Bedrock multi-agent collaboration: a Sonnet 4.6 supervisor orchestrator fans out to three Haiku 4.5 sub-agents (Photos, Purchase Links, Research), each with its own action-group Lambda. Renfield — the Acquisitions enrichment agent — is a single Haiku 4.5 agent that researches a product URL and pre-fills the purchase. All agents operate through the existing API Gateway or async workers — no direct DynamoDB access. A separate integration uses the external Claude API (not Bedrock) for async search_text generation on items and ideas.">
+              <g class="arch-node" data-id="bedrock" data-label="AWS Bedrock (Claude)" data-desc="Multiple AI workloads run through AWS Bedrock. Iris (admin assistant) uses Claude 3.5 Sonnet with a 10-iteration agentic tool-calling loop. Inspector Gadget uses Claude Sonnet 4.6 for read-only violation enrichment and staged resolution pre-staging. Igor — the Ideas enrichment agent — is a Bedrock multi-agent collaboration: a Sonnet 4.6 supervisor orchestrator fans out to three Haiku 4.5 sub-agents (Photos, Purchase Links, Research), each with its own action-group Lambda. Renfield — the Acquisitions enrichment agent — is a single Haiku 4.5 agent that researches a product URL and pre-fills the purchase. All agents operate through the existing API Gateway or async workers — no direct DynamoDB access. Async search_text generation on items and ideas and receipt scanning also run on Bedrock (Claude Haiku 4.5), so all Claude calls go through one AWS-native, IAM-governed path.">
                 <rect x="430" y="282" width="195" height="52" rx="6" fill="#1a1a24" stroke="#a855f7" stroke-width="1.5" class="node-rect"/>
                 <text x="527" y="304" text-anchor="middle" fill="#c084fc" font-size="12" font-weight="600" font-family="Inter, sans-serif">Bedrock</text>
                 <text x="527" y="321" text-anchor="middle" fill="#6b7280" font-size="10" font-family="Inter, sans-serif">Iris · IG · Igor · Renfield</text>
@@ -334,7 +334,7 @@
         <div class="service-card">
           <img src="assets/aws-icons/amazonapigateway.svg" class="service-icon si-icon" alt="API Gateway"/>
           <span class="service-name">API Gateway</span>
-          <span class="service-detail">HTTP API</span>
+          <span class="service-detail">REST API</span>
         </div>
         <div class="service-card">
           <img src="assets/aws-icons/eventbridge.svg" class="service-icon si-icon" alt="EventBridge"/>
@@ -404,7 +404,7 @@
               </div>
             </div>
 
-            <div class="sub-card" data-services="DynamoDB" data-desc="Schedules repairs and inspections using reusable templates instead of one-off records, and enforces a seasonal work window so maintenance can only be planned during the off-season prep months — a guardrail that keeps the schedule realistic rather than aspirational.">
+            <div class="sub-card" data-services="DynamoDB" data-desc="Schedules repairs and inspections using reusable templates instead of one-off records, and enforces a seasonal work window so maintenance can only be planned during the off-season prep months — a guardrail that keeps the schedule realistic rather than aspirational. Overdue is computed at read time from the scheduled season bucket plus a grace window, never stored, so it can't drift. The same definition feeds the Admin Action Center and the item pages, and inspection-spawned repairs default to the next Off-Season.">
               <div class="sub-header">
                 <span class="sub-icon">🔧</span>
                 <span class="sub-name">Maintenance</span>
@@ -574,9 +574,9 @@
         </div>
 
         <div class="ai-card">
-          <div class="ai-badge">Claude Vision · External API</div>
+          <div class="ai-badge">Claude Haiku 4.5 Vision · Bedrock</div>
           <h3 class="ai-title">Finance Receipt Scanner</h3>
-          <p class="ai-desc">The Finance subsystem uploads receipt photos to S3 via presigned URL, then passes the image to Claude Vision for automatic line-item extraction. Results are written to the finance table and every AI extraction is logged to a dedicated <code class="text-purple-400 text-xs">ai_audit_log</code> table for compliance. The extractor is packaged as a CDN web component (<code class="text-purple-400 text-xs">ReceiptExtractorWidget</code>) served from <code class="text-purple-400 text-xs">assets.spookydecs.com</code>.</p>
+          <p class="ai-desc">The Finance subsystem uploads receipt photos to S3 via presigned URL, then passes the image to Claude Haiku 4.5 vision on Bedrock for automatic line-item extraction. Results are written to the finance table and every AI extraction is logged to a dedicated <code class="text-purple-400 text-xs">ai_audit_log</code> table for compliance. The extractor is packaged as a CDN web component (<code class="text-purple-400 text-xs">ReceiptExtractorWidget</code>) served from <code class="text-purple-400 text-xs">assets.spookydecs.com</code>.</p>
         </div>
 
         <div class="ai-card">
