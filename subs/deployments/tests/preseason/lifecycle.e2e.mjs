@@ -875,13 +875,16 @@ async function main() {
     });
 
     // ── 12 ───────────────────────────────────────────────────────────────────
-    await phase(12, 'Sessions retired — the session routes no longer exist', async () => {
-      // The API Gateway resources are still deployed (deletion deferred to a cleanup issue),
-      // so this proves the handler no longer serves them.
-      const open = await api('POST', `/deployments/${DEPLOYMENT_ID}/sessions`, { zone_code: S.connZone });
-      assertStatus(open, 404, 'POST /sessions');
-      const active = await api('GET', `/deployments/${DEPLOYMENT_ID}/sessions/active`);
-      assertStatus(active, 404, 'GET /sessions/active');
+    await phase(12, 'Sessions retired — the session routes are gone from API Gateway', async () => {
+      // The API Gateway resources are deleted (#640): the gateway answers 403/404 itself,
+      // never with a handler envelope.
+      const gone = (res, what) => {
+        assert(res.status === 403 || res.status === 404, `${what}: expected 403/404, got ${res.status}`);
+        assert(!(res.body && typeof res.body === 'object' && 'success' in res.body), `${what}: handler envelope returned`);
+      };
+      gone(await api('POST', `/deployments/${DEPLOYMENT_ID}/sessions`, { zone_code: S.connZone }), 'POST /sessions');
+      gone(await api('GET', `/deployments/${DEPLOYMENT_ID}/sessions/active`), 'GET /sessions/active');
+      gone(await api('GET', `/deployments/${DEPLOYMENT_ID}/connections`), 'GET /connections (collection)');
     });
 
     // Removal fixture (12.1-12.5, #552) — a second connection, soft-removed, then hard-deleted.
