@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { Accordion, AccordionItem, Button, Card, CardBody, Chip } from '@heroui/react';
 import { Breadcrumbs, EmptyState, ErrorState, LoadingState, PageHeader } from '@spookydecs/ui';
 import { listHistoricalDeployments, getHistoricalDeployment } from '../api/deploymentsApi';
+import { hasLegacySessions } from '../lib/legacyStats';
 import { deploymentSpan, formatYmd, spanLabel } from '../lib/deploymentDates';
 
 const CLASS_ICONS: Record<string, string> = {
@@ -84,6 +85,16 @@ function HistoricalDetail({ data }: { data: any }) {
   const navigate = useNavigate();
   const { metadata, zones } = data;
   const stats = metadata.statistics || {};
+  const legacy = hasLegacySessions(stats);
+  const setupDuration =
+    metadata.setup_started_at && metadata.setup_completed_at
+      ? Math.max(
+          0,
+          Math.round(
+            (new Date(metadata.setup_completed_at).getTime() - new Date(metadata.setup_started_at).getTime()) / 60000,
+          ),
+        )
+      : null;
   const dates = [
     { label: 'Start Date', value: formatYmd(metadata.start_date) },
     { label: 'Setup Started', value: formatDate(metadata.setup_started_at) },
@@ -111,8 +122,14 @@ function HistoricalDetail({ data }: { data: any }) {
 
       <div className="mb-4 grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatCard label="Total Items" value={stats.total_items ?? '—'} />
-        <StatCard label="Sessions" value={stats.total_sessions ?? '—'} />
-        <StatCard label="Setup Time" value={stats.total_setup_minutes != null ? formatMinutes(stats.total_setup_minutes) : '—'} />
+        {legacy ? (
+          <>
+            <StatCard label="Sessions (legacy)" value={stats.total_sessions} />
+            <StatCard label="Setup Time (legacy)" value={stats.total_setup_minutes != null ? formatMinutes(stats.total_setup_minutes) : '—'} />
+          </>
+        ) : (
+          <StatCard label="Setup Duration" value={setupDuration != null ? formatMinutes(setupDuration) : '—'} />
+        )}
         <StatCard label="Zones" value={stats.total_zones ?? 3} />
       </div>
 

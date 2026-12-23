@@ -90,11 +90,7 @@ export default function StatsPage() {
       .map((d: any) => durationMinutes(d.setup_started_at, d.setup_completed_at));
     const avgSetup =
       setupTimes.length === 0 ? null : Math.round(setupTimes.reduce((a, b) => a + b, 0) / setupTimes.length);
-    const totalSessions = filtered.reduce(
-      (sum, d) => sum + ((d.statistics as any)?.total_sessions || 0),
-      0,
-    );
-    return { total, avgItems, avgSetup, totalSessions };
+    return { total, avgItems, avgSetup };
   }, [filtered]);
 
   if (loading) return <LoadingState label="Loading deployment stats…" />;
@@ -123,12 +119,11 @@ export default function StatsPage() {
         <Tab key="Christmas" title="🎄 Christmas" />
       </Tabs>
 
-      <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-3">
         {[
           { icon: '🚀', label: 'Total Deployments', value: summary.total },
           { icon: '📦', label: 'Avg Items / Deployment', value: summary.avgItems },
           { icon: '⏱️', label: 'Avg Setup Time', value: summary.avgSetup !== null ? formatMinutes(summary.avgSetup) : '—' },
-          { icon: '🔧', label: 'Total Sessions', value: summary.totalSessions },
         ].map((s) => (
           <Card key={s.label}>
             <CardBody className="flex-row items-center gap-3">
