@@ -6,6 +6,7 @@ import { getDeployment } from '../api/deploymentsApi';
 import { StatsChart } from '../components/StatsChart';
 import { StatusChip } from '../components/StatusChip';
 import type { Deployment, Zone } from '../config/deploymentsConfig';
+import { hasLegacySessions } from '../lib/legacyStats';
 
 const ZONE_ICON: Record<string, string> = { FY: '🏡', BY: '🌳', SY: '🏠' };
 
@@ -89,6 +90,7 @@ export default function StatsDetailPage() {
     (sum, z) => sum + ((z as any).statistics?.total_setup_minutes || 0),
     0,
   );
+  const legacy = hasLegacySessions(stats);
   const totalItems = stats.total_items || 0;
   const totalSessions = stats.total_sessions || 0;
   const minsPerItem =
@@ -159,22 +161,26 @@ export default function StatsDetailPage() {
                     <div className="text-lg font-semibold text-foreground">{s.item_count ?? 0}</div>
                     <div className="text-xs text-default-500">Items</div>
                   </div>
-                  <div>
-                    <div className="text-lg font-semibold text-foreground">{s.session_count ?? 0}</div>
-                    <div className="text-xs text-default-500">Sessions</div>
-                  </div>
-                  <div>
-                    <div className="text-lg font-semibold text-foreground">
-                      {formatMinutes(s.total_setup_minutes ?? 0)}
-                    </div>
-                    <div className="text-xs text-default-500">Total Time</div>
-                  </div>
-                  <div>
-                    <div className="text-lg font-semibold text-foreground">
-                      {formatMinutes(s.longest_session_minutes ?? 0)}
-                    </div>
-                    <div className="text-xs text-default-500">Longest Session</div>
-                  </div>
+                  {legacy && (
+                    <>
+                      <div>
+                        <div className="text-lg font-semibold text-foreground">{s.session_count ?? 0}</div>
+                        <div className="text-xs text-default-500">Sessions (legacy)</div>
+                      </div>
+                      <div>
+                        <div className="text-lg font-semibold text-foreground">
+                          {formatMinutes(s.total_setup_minutes ?? 0)}
+                        </div>
+                        <div className="text-xs text-default-500">Total Time (legacy)</div>
+                      </div>
+                      <div>
+                        <div className="text-lg font-semibold text-foreground">
+                          {formatMinutes(s.longest_session_minutes ?? 0)}
+                        </div>
+                        <div className="text-xs text-default-500">Longest Session (legacy)</div>
+                      </div>
+                    </>
+                  )}
                 </div>
               </CardBody>
             </Card>
@@ -201,10 +207,14 @@ export default function StatsDetailPage() {
       <h2 className="mb-3 text-lg font-semibold text-foreground">Efficiency Metrics</h2>
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         {[
-          { value: minsPerItem !== null ? `${minsPerItem}m` : '—', label: 'Minutes per Item', sub: 'Based on zone setup time' },
-          { value: avgSessionMins !== null ? formatMinutes(avgSessionMins) : '—', label: 'Avg Session Length', sub: 'Across all zones' },
+          ...(legacy
+            ? [{ value: minsPerItem !== null ? `${minsPerItem}m` : '—', label: 'Minutes per Item (legacy)', sub: 'Based on zone setup time' }]
+            : []),
+          ...(legacy
+            ? [{ value: avgSessionMins !== null ? formatMinutes(avgSessionMins) : '—', label: 'Avg Session Length (legacy)', sub: 'Across all zones' }]
+            : []),
           { value: `${activeZones} / ${zones.length}`, label: 'Zones Used', sub: 'Zones with items deployed' },
-          { value: totalSessAll, label: 'Total Sessions', sub: 'Across all zones' },
+          ...(legacy ? [{ value: totalSessAll, label: 'Total Sessions (legacy)', sub: 'Across all zones' }] : []),
         ].map((c) => (
           <Card key={c.label}>
             <CardBody className="items-center text-center">
