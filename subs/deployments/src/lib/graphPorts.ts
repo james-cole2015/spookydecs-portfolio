@@ -10,7 +10,10 @@
  * source, and Male_1 / Power_Inlet on the target.
  */
 import type { Node } from '@xyflow/react';
-import type { GraphConnection, GraphInput, GraphItem, GraphNodeData } from './graphDerivation';
+import type { GraphConnection, GraphInput, GraphItem, GraphNodeData, GraphPlacement } from './graphDerivation';
+import { effectiveIlluminates } from './illuminates';
+
+export { effectiveIlluminates };
 
 const activeConns = (input: GraphInput): GraphConnection[] =>
   input.connections.filter((c) => (c.connection_type ?? 'deployment') === 'deployment');
@@ -41,9 +44,9 @@ export function canReceive(nodeId: string, input: GraphInput): boolean {
   return !activeConns(input).some((c) => c.to_item_id === nodeId);
 }
 
-/** The connection a light's illuminates[] lives on — the one where the light is the target. */
-export function connectionPoweringLight(nodeId: string, input: GraphInput): GraphConnection | undefined {
-  return activeConns(input).find((c) => c.to_item_id === nodeId);
+/** The item's active declaration, if any. A light's illuminates list lives here (#695 C6). */
+export function placementOf(nodeId: string, input: GraphInput): GraphPlacement | undefined {
+  return input.placements.find((p) => p.item_id === nodeId && (p.placement_type ?? 'deployment') === 'deployment');
 }
 
 export function isLight(item: GraphItem | undefined): boolean {
@@ -59,14 +62,22 @@ export function zoneOfNode(nodeId: string, input: GraphInput): string | undefine
   );
 }
 
-/** Stamp authoring flags onto derived nodes. No-op flags (all false) when not editable. */
+/**
+ * Stamp authoring flags onto derived nodes. No-op flags (all false) when not editable. Wiring
+ * handles (power + illuminates) are only live in Wire mode (#695): Declare mode draws the same
+ * canvas without them.
+ */
 export function decorateNodes(
   nodes: Node<GraphNodeData>[],
   input: GraphInput,
   editable: boolean,
+  wireMode = true,
 ): Node<GraphNodeData>[] {
   return nodes.map((n) => {
     if (!editable || n.data.kind === 'placeholder') return { ...n, data: { ...n.data, editable: false } };
+    if (!wireMode) {
+      return { ...n, data: { ...n.data, editable: true, canSource: false, canTarget: false, canIlluminate: false, canBeLit: false } };
+    }
     const isHub = n.data.kind === 'hub';
     return {
       ...n,
@@ -75,7 +86,7 @@ export function decorateNodes(
         editable: true,
         canSource: freeFemalePorts(n.id, input).length > 0,
         canTarget: !isHub && canReceive(n.id, input),
-        canIlluminate: !isHub && isLight(input.items[n.id]) && !!connectionPoweringLight(n.id, input),
+        canIlluminate: !isHub && isLight(input.items[n.id]) && !!placementOf(n.id, input),
         canBeLit: !isHub && input.items[n.id]?.class === 'Decoration',
       },
     };
@@ -110,13 +121,63 @@ export function filterToZone(input: GraphInput, zone: string, pendingIds: string
     connections: input.connections
       .filter((c) => c.zone_code === zone)
       .map((c) => ({ ...c, illuminates: (c.illuminates || []).filter(sameZoneOrUnknown) })),
-    placements: input.placements.filter((p) => p.zone_code === zone),
+    placements: input.placements
+      .filter((p) => p.zone_code === zone)
+      .map((p) => ({ ...p, illuminates: (p.illuminates || []).filter(sameZoneOrUnknown) })),
     pending: pendingIds,
   };
 }
 
-/** Counts shown on a zone's tab: items on the canvas and how many declared items still have no connection. */
-export function zoneSummary(input: GraphInput, zone: string): { items: number; unwired: number } {
+// ---- Gap list (#695) ---------------------------------------------------------------------
+// Advisory only, never blocks complete. Shown in Wire mode.
+
+export interface Gaps {
+  /** Declared items that can take power but have no recorded path back to a zone outlet. */
+  notWired: string[];
+  /** Declared spotlights that do not illuminate anything yet. */
+  notAssigned: string[];
+}
+
+/** Item ids reachable from any zone outlet by following active connections from -> to. */
+function poweredIds(input: GraphInput): Set<string> {
+  const next = new Map<string, string[]>();
+  activeConns(input).forEach((c) => next.set(c.from_item_id, [...(next.get(c.from_item_id) || []), c.to_item_id]));
+  const seen = new Set<string>();
+  const stack = Object.values(input.zones).flatMap((z) => z.receptacle_ids);
+  while (stack.length) {
+    const id = stack.pop()!;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    stack.push(...(next.get(id) || []));
+  }
+  return seen;
+}
+
+/** A declared spotlight (the only thing that has an illuminates list worth assigning). */
+export function isSpotlight(item: GraphItem | undefined): boolean {
+  return item?.class === 'Light' && item?.class_type === 'Spot Light';
+}
+
+/**
+ * Gaps over one zone's input (see filterToZone). "Not yet wired": declared, can take power
+ * (male end or power inlet), no inbound path to an outlet — port-less static props never count.
+ * "Not yet assigned": declared spotlight with an empty effective illuminates list.
+ */
+export function computeGaps(input: GraphInput): Gaps {
+  const powered = poweredIds(input);
+  const declared = input.placements
+    .filter((p) => (p.placement_type ?? 'deployment') === 'deployment')
+    .map((p) => p.item_id)
+    .filter((id, i, all) => all.indexOf(id) === i);
+  const notWired = declared.filter(
+    (id) => input.items[id]?.class !== 'Accessory' && targetPortFor(input.items[id]) !== null && !powered.has(id),
+  );
+  const notAssigned = declared.filter((id) => isSpotlight(input.items[id]) && effectiveIlluminates(id, input).length === 0);
+  return { notWired, notAssigned };
+}
+
+/** Counts shown on a zone's tab: items on the canvas and how many wire-pass gaps (both kinds) remain. */
+export function zoneSummary(input: GraphInput, zone: string): { items: number; toWire: number } {
   const scoped = filterToZone(input, zone);
   const roots = new Set(Object.values(scoped.zones).flatMap((z) => z.receptacle_ids));
   const conns = activeConns(scoped);
@@ -129,12 +190,8 @@ export function zoneSummary(input: GraphInput, zone: string): { items: number; u
     ids.add(c.to_item_id);
   });
   roots.forEach((r) => ids.delete(r));
-  const wired = new Set<string>(conns.flatMap((c) => [c.from_item_id, c.to_item_id]));
-  // "Unwired" = declared items that could take power (male end / power inlet) but have no
-  // connection yet. Port-less props (static props) can never be wired — they're set up once
-  // declared (and lit, if a spotlight covers them) — so they never count.
-  const needsWiring = (id: string) => targetPortFor(input.items[id]) !== null;
-  return { items: ids.size, unwired: declared.filter((id) => needsWiring(id) && !wired.has(id)).length };
+  const gaps = computeGaps(scoped);
+  return { items: ids.size, toWire: gaps.notWired.length + gaps.notAssigned.length };
 }
 
 /** Every item id on any zone's canvas — an accessory already in use in one zone isn't offered for another. */

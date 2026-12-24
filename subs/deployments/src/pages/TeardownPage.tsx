@@ -24,6 +24,7 @@ import {
   apiTeardownComplete,
 } from '../api/deploymentsApi';
 import { StatusChip } from '../components/StatusChip';
+import { LockedFlowNotice } from '../components/LockedFlowNotice';
 import { hydrateZones } from '../lib/teardownHydrate';
 import type { TItem, TZone } from '../lib/teardownHydrate';
 import type { Deployment } from '../config/deploymentsConfig';
@@ -135,6 +136,10 @@ export default function TeardownPage() {
   if (loading) return <LoadingState label="Loading teardown…" />;
   if (error || !deployment)
     return <ErrorState message={error || 'Failed to load'} onRetry={() => navigate(`/builder/${deploymentId}`)} />;
+
+  if (deployment.status === 'archived') {
+    return <LockedFlowNotice deploymentId={deploymentId} status="archived" flow="teardown" />;
+  }
 
   return (
     <>

@@ -14,6 +14,8 @@ import {
   fetchImageById,
 } from '../api/deploymentsApi';
 import { StatusChip } from '../components/StatusChip';
+import { LockedFlowNotice } from '../components/LockedFlowNotice';
+import { isFlowOpen, lockReason } from '../lib/deploymentLock';
 import { StagedDecorationsPanel } from '../components/StagedDecorationsPanel';
 import { DecidedDecorationsList } from '../components/DecidedDecorationsList';
 import type { GraphInput } from '../lib/graphDerivation';
@@ -33,7 +35,7 @@ interface EnrichedZone {
   zone_name?: string;
   items: EnrichedItem[];
   connectionCount: number;
-  unwired: number;
+  toWire: number;
 }
 
 /**
@@ -60,7 +62,7 @@ function buildZones(graph: GraphInput): EnrichedZone[] {
       zone_name: zone.zone_name,
       items,
       connectionCount: conns.length,
-      unwired: zoneSummary(graph, zone.zone_code).unwired,
+      toWire: zoneSummary(graph, zone.zone_code).toWire,
     };
   });
 }
@@ -209,9 +211,14 @@ export default function CompletePage() {
   if (error || !metadata)
     return <ErrorState message={error || 'Failed to load'} onRetry={() => navigate(`/builder/${deploymentId}`)} />;
 
+  if (metadata.status === 'archived') {
+    return <LockedFlowNotice deploymentId={deploymentId} status="archived" flow="complete" />;
+  }
+
+  const completeClosed = !isFlowOpen(metadata.status, 'complete');
   const totalItems = zones.reduce((sum, z) => sum + z.items.length, 0);
   const totalConnections = zones.reduce((sum, z) => sum + z.connectionCount, 0);
-  const totalUnwired = zones.reduce((sum, z) => sum + z.unwired, 0);
+  const totalToWire = zones.reduce((sum, z) => sum + z.toWire, 0);
   const unresolvedCount = summary?.unresolved ?? 0;
   const byClass: Record<string, number> = {};
   zones.forEach((z) => z.items.forEach((i) => (byClass[i.class || 'Other'] = (byClass[i.class || 'Other'] || 0) + 1)));
@@ -234,7 +241,7 @@ export default function CompletePage() {
         {[
           { label: 'Items Deployed', value: totalItems },
           { label: 'Connections', value: totalConnections },
-          { label: 'Still unwired', value: totalUnwired },
+          { label: 'Still to wire', value: totalToWire },
           { label: 'Zones', value: zones.length },
         ].map((s) => (
           <Card key={s.label}>
@@ -295,7 +302,7 @@ export default function CompletePage() {
               <h2 className="text-lg font-semibold text-foreground">{label}</h2>
               <div className="text-sm text-default-500">
                 {zone.items.length} items · {zone.connectionCount} connections
-                {zone.unwired > 0 ? ` · ${zone.unwired} unwired` : ''}
+                {zone.toWire > 0 ? ` · ${zone.toWire} to wire` : ''}
               </div>
             </div>
 
@@ -355,12 +362,14 @@ export default function CompletePage() {
           </Button>
           <div className="flex flex-1 flex-wrap items-center justify-end gap-3">
             <p className="text-sm text-default-500">
-              This will mark all deployed items as <strong>Deployed</strong> and lock the deployment.
+              {completeClosed
+                ? lockReason(metadata.status, 'complete')
+                : <>This will mark all deployed items as <strong>Deployed</strong> and lock the deployment.</>}
             </p>
             <Button
               color="primary"
               onPress={() => setConfirmOpen(true)}
-              isDisabled={unresolvedCount > 0}
+              isDisabled={unresolvedCount > 0 || completeClosed}
               data-testid="complete-trigger"
             >
               Confirm &amp; Complete Deployment

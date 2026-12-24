@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Button } from '@heroui/react';
+import { Button, Tooltip } from '@heroui/react';
 import { Breadcrumbs, ErrorState, LoadingState, PageHeader } from '@spookydecs/ui';
 import { getDeployment } from '../api/deploymentsApi';
 import { DeploymentDates } from '../components/DeploymentDates';
 import { StatusChip } from '../components/StatusChip';
+import { isFlowOpen, lockReason, type LockFlow } from '../lib/deploymentLock';
 import DeploymentSchematic from './DeploymentSchematic';
 
 /**
@@ -42,7 +43,24 @@ export default function DeploymentPage() {
   if (error || !meta) return <ErrorState message={error || 'Deployment not found'} onRetry={() => navigate('/')} />;
 
   const status = meta.status || 'unknown';
-  const teardownEnabled = ['completed', 'active_teardown', 'archived'].includes(status);
+
+  // Staging / Complete / Teardown are write flows: closed (disabled + reason tooltip) outside their phase (#753).
+  // Review & Complete stays enabled on `completed` so it can be reviewed; archived closes it too.
+  const flowButton = (flow: LockFlow, label: string, path: string, testId: string, open: boolean) => {
+    const button = (
+      <Button variant="flat" isDisabled={!open} onPress={() => navigate(`/builder/${deploymentId}/${path}`)} data-testid={testId}>
+        {label}
+      </Button>
+    );
+    if (open) return button;
+    return (
+      <Tooltip content={lockReason(status, flow)}>
+        <span className="inline-flex" tabIndex={0}>{button}</span>
+      </Tooltip>
+    );
+  };
+  const stagingOpen = isFlowOpen(status, 'staging');
+  const completeOpen = status !== 'archived';
 
   return (
     <>
@@ -56,20 +74,9 @@ export default function DeploymentPage() {
             <Button variant="flat" onPress={() => navigate(`/builder/${deploymentId}/items`)} data-testid="admin-card-items">
               Items &amp; Photos
             </Button>
-            <Button variant="flat" onPress={() => navigate(`/builder/${deploymentId}/staging`)} data-testid="admin-card-staging">
-              Staging
-            </Button>
-            <Button variant="flat" onPress={() => navigate(`/builder/${deploymentId}/complete`)} data-testid="admin-card-complete">
-              Review &amp; Complete
-            </Button>
-            <Button
-              variant="flat"
-              isDisabled={!teardownEnabled}
-              onPress={() => navigate(`/builder/${deploymentId}/teardown`)}
-              data-testid="admin-card-teardown"
-            >
-              Teardown
-            </Button>
+            {flowButton('staging', 'Staging', 'staging', 'admin-card-staging', stagingOpen)}
+            {flowButton('complete', 'Review & Complete', 'complete', 'admin-card-complete', completeOpen)}
+            {flowButton('teardown', 'Teardown', 'teardown', 'admin-card-teardown', isFlowOpen(status, 'teardown'))}
           </div>
         }
       />

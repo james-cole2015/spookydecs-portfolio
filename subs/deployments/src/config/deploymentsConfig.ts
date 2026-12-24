@@ -117,6 +117,20 @@ export interface Connection {
   [key: string]: unknown;
 }
 
+/** A PLACEMENT- record (a declared item). A Light's `illuminates` lives here (C6, #695); legacy
+ *  lists on CONNECTION- records are still read through `effectiveIlluminates()`. */
+export interface Placement {
+  placement_id: string;
+  deployment_id?: string;
+  zone_code: string;
+  item_id: string;
+  placement_type?: 'deployment' | 'removal';
+  illuminates?: string[];
+  photo_ids?: string[];
+  placed_at?: string;
+  [key: string]: unknown;
+}
+
 export interface DeploymentItem {
   item_id: string;
   name?: string;
@@ -234,6 +248,16 @@ export const DEPLOYMENT_STATUS_COLORS: Record<string, ChipColor> = {
   completed: 'success',
   active_teardown: 'warning',
   archived: 'secondary',
+};
+
+/** Wire-mode gap kinds (#695) → chip color / label. Consumed through the shared `<StatusChip>`. */
+export const GAP_KIND_COLORS: Record<string, ChipColor> = {
+  'not-wired': 'warning',
+  'not-assigned': 'primary',
+};
+export const GAP_KIND_LABELS: Record<string, string> = {
+  'not-wired': 'Not yet wired',
+  'not-assigned': 'Not yet assigned',
 };
 
 /**

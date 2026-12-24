@@ -63,13 +63,35 @@ describe('applyProposalToGraph', () => {
   it('an illuminate row ghosts the annotation edge', () => {
     const o = applyProposalToGraph(
       base(),
-      [row({ row_id: 'r1', op: 'illuminate', item_id: 'SPOT', illuminates: ['GHOST'], target_ref: { connection_id: 'c2' } })],
+      [row({ row_id: 'r1', op: 'illuminate', item_id: 'SPOT', illuminates: ['GHOST'], target_ref: { placement_id: 'p1' } })],
       new Set(['r1']),
       'FY',
       { GHOST },
     );
-    expect(deriveGraph(o.input).edges.some((e) => e.id === 'illum:c2:GHOST')).toBe(true);
-    expect(o.addedEdges.has('illum:c2:GHOST')).toBe(true);
+    expect(deriveGraph(o.input).edges.some((e) => e.id === 'illum:SPOT:GHOST')).toBe(true);
+    expect(o.addedEdges.has('illum:SPOT:GHOST')).toBe(true);
+    expect(base().placements[0].illuminates).toBeUndefined(); // the live input is never mutated
+  });
+
+  it('a light declared in the same proposal can be illuminated (declare + illuminate ghosts)', () => {
+    const o = applyProposalToGraph(
+      base(),
+      [
+        row({ row_id: 'r1', op: 'declare', item_id: 'SPOT2' }),
+        row({ row_id: 'r2', op: 'illuminate', item_id: 'SPOT2', illuminates: ['GHOST'] }),
+      ],
+      new Set(['r1', 'r2']),
+      'FY',
+      { GHOST, SPOT2: { id: 'SPOT2', class: 'Light', power_inlet: true } },
+    );
+    expect(deriveGraph(o.input).edges.some((e) => e.id === 'illum:SPOT2:GHOST')).toBe(true);
+  });
+
+  it('an unilluminate row marks the existing placement-held edge as removed', () => {
+    const input = base();
+    input.placements[0].illuminates = ['GHOST'];
+    const o = applyProposalToGraph(input, [row({ row_id: 'r1', op: 'unilluminate', item_id: 'SPOT', illuminates: ['GHOST'], destructive: true })], new Set(['r1']), 'FY', { GHOST });
+    expect(o.removedEdges.has('illum:SPOT:GHOST')).toBe(true);
   });
 
   it('removal rows mark existing things as removed without deleting them', () => {
