@@ -312,6 +312,20 @@ export async function updateConnection(
   return await apiCall(`/deployments/${deploymentId}/connections/${connectionId}`, 'PATCH', updates);
 }
 
+/**
+ * Move mode of PATCH /connections/{cid} (C9, #695): atomically re-parent a connection onto a new
+ * source. Returns the full record. A non-accessory source that is not staged for / in this
+ * deployment answers 409 with `details.reason === 'not_staged'` (R1); other guard failures are 400.
+ */
+export async function moveConnection(
+  deploymentId: string,
+  connectionId: string,
+  move: { from_item_id: string; from_port: string; to_port?: string },
+): Promise<any> {
+  if (!auth().hasMinRole('builder')) throw new Error('Insufficient permissions');
+  return await apiCall(`/deployments/${deploymentId}/connections/${connectionId}`, 'PATCH', move);
+}
+
 export async function updateConnectionPhotos(
   deploymentId: string,
   connectionId: string,
@@ -333,10 +347,14 @@ export async function createPlacement(deploymentId: string, placementData: unkno
   return await apiCall(`/deployments/${deploymentId}/placements`, 'POST', placementData);
 }
 
+/**
+ * Tri-modal PATCH /placements/{pid} (C6, #695): `{photo_ids}` appends, `{illuminates: [ids]}`
+ * REPLACES the light's list (send the effective union; [] clears), anything else soft-removes.
+ */
 export async function updatePlacement(
   deploymentId: string,
   placementId: string,
-  updates: unknown,
+  updates: { photo_ids?: string[]; illuminates?: string[]; removal_reason?: string },
 ): Promise<any> {
   if (!auth().hasMinRole('builder')) throw new Error('Insufficient permissions');
   console.log('[deployments-api] updatePlacement:', { deploymentId, placementId, updates });

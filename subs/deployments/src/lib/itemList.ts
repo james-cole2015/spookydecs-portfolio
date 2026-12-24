@@ -26,10 +26,16 @@ export function classBucket(classType?: string): string | null {
 }
 
 /**
- * Cords, plugs and lights are excluded. An item is listed when it has an active placement or an inbound active connection — the same
- * "deployed set" rule CompletePage uses. Photos come from the declaration and inbound connections.
+ * Rebased on declarations (#695): one row per active placement (the declared set). Cords, plugs,
+ * lights and wiring are excluded — cords/plugs are never declared and lights are not photographed.
+ * `legacyFallback` (archived / snapshot views) also lists items that were only ever wired (pre-#695
+ * data had no placement for them) via their inbound connection, so old deployments still render.
+ * Photos come from the declaration and, in the fallback, the inbound connection.
  */
-export function deriveItemList(input: GraphInput, opts: { applyStatusFilter: boolean }): ItemRow[] {
+export function deriveItemList(
+  input: GraphInput,
+  opts: { applyStatusFilter: boolean; legacyFallback?: boolean },
+): ItemRow[] {
   const roots = new Set(Object.values(input.zones).flatMap((z) => z.receptacle_ids));
   const placements = input.placements.filter((p) => (p.placement_type ?? 'deployment') === 'deployment');
   const connections = input.connections.filter((c) => (c.connection_type ?? 'deployment') === 'deployment');
@@ -38,7 +44,7 @@ export function deriveItemList(input: GraphInput, opts: { applyStatusFilter: boo
   const touch = (itemId: string, zone: string, photoIds: string[] = []) => {
     if (roots.has(itemId)) return;
     const item = input.items[itemId];
-    if (EXCLUDED_CLASS_TYPES.includes(item?.class_type || '')) return;
+    if (EXCLUDED_CLASS_TYPES.includes(item?.class_type || '') || item?.class === 'Light' || item?.class === 'Accessory') return;
     if (opts.applyStatusFilter && !LIVE_ITEM_STATUSES.includes(item?.status || '')) return;
     const row =
       rows.get(itemId) ??
@@ -55,7 +61,7 @@ export function deriveItemList(input: GraphInput, opts: { applyStatusFilter: boo
   };
   // Placement zone wins over a connection's zone, so touch placements first.
   placements.forEach((p) => touch(p.item_id, p.zone_code, p.photo_ids));
-  connections.forEach((c) => touch(c.to_item_id, c.zone_code || '', c.photo_ids));
+  if (opts.legacyFallback) connections.forEach((c) => touch(c.to_item_id, c.zone_code || '', c.photo_ids));
   return [...rows.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
