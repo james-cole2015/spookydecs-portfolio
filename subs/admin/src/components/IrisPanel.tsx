@@ -10,7 +10,7 @@
  * surfaces an assistant-bubble apology, matching the original.
  */
 import { useEffect, useRef, useState } from 'react';
-import { Button, Card, Input } from '@heroui/react';
+import { Button, Card, Chip, Input } from '@heroui/react';
 import { ChevronDown, MessageCircle } from 'lucide-react';
 import { submitIrisQuery } from '../api/adminApi';
 import type { IrisMessage } from '../config/adminConfig';
@@ -38,10 +38,15 @@ export function IrisPanel() {
     if (expanded) messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, loading, expanded]);
 
-  async function handleSubmit(e: React.FormEvent) {
+  function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    const query = input.trim();
+    void sendQuery(input);
+  }
+
+  async function sendQuery(raw: string) {
+    const query = raw.trim();
     if (!query || loading) return;
+    setExpanded(true);
 
     const userMsg: IrisMessage = { role: 'user', content: query, timestamp: new Date().toISOString() };
     // Include the just-added user turn in the payload (parity with the original).
@@ -89,7 +94,7 @@ export function IrisPanel() {
           <span className="flex flex-col">
             <span className="font-semibold text-foreground">Iris Assistant</span>
             <span className="text-tiny text-default-500">
-              {expanded ? 'Ask about your inventory' : 'Click to expand'}
+              {expanded ? 'Hide conversation' : 'Ask about your inventory'}
             </span>
           </span>
         </span>
@@ -99,7 +104,41 @@ export function IrisPanel() {
         />
       </button>
 
-      {expanded ? (
+      {/* Command bar — always visible: input + suggestion chips */}
+      <div className="flex flex-col gap-3 px-4 pb-4">
+        <form onSubmit={handleSubmit} className="flex gap-2">
+          <Input
+            value={input}
+            onValueChange={setInput}
+            placeholder="Ask Iris anything..."
+            aria-label="Ask Iris"
+            autoComplete="off"
+            isDisabled={loading}
+            classNames={{ input: 'text-base' }}
+          />
+          <Button type="submit" color="primary" isLoading={loading} isDisabled={!input.trim()}>
+            Send
+          </Button>
+        </form>
+        <div className="flex flex-wrap gap-2">
+          {EXAMPLE_QUERIES.map((q) => (
+            <Chip
+              key={q}
+              as="button"
+              type="button"
+              variant="flat"
+              color="primary"
+              size="sm"
+              className="cursor-pointer"
+              onClick={() => void sendQuery(q)}
+            >
+              {q}
+            </Chip>
+          ))}
+        </div>
+      </div>
+
+      {expanded && (
         <div className="flex h-96 flex-col border-t border-divider">
           <div className="flex-1 space-y-3 overflow-y-auto p-4">
             {messages.length === 0 && (
@@ -119,29 +158,6 @@ export function IrisPanel() {
             )}
             <div ref={messagesEndRef} />
           </div>
-          <form onSubmit={handleSubmit} className="flex gap-2 border-t border-divider p-3">
-            <Input
-              value={input}
-              onValueChange={setInput}
-              placeholder="Ask Iris anything..."
-              autoComplete="off"
-              isDisabled={loading}
-              size="sm"
-            />
-            <Button type="submit" color="primary" isLoading={loading} isDisabled={!input.trim()}>
-              Send
-            </Button>
-          </form>
-        </div>
-      ) : (
-        <div className="border-t border-divider p-4">
-          <p className="mb-3 text-small text-default-600">💬 "Ask Iris about your inventory"</p>
-          <p className="mb-2 text-tiny uppercase tracking-wide text-default-500">Example queries:</p>
-          <ul className="list-inside list-disc space-y-1 text-small text-default-500">
-            {EXAMPLE_QUERIES.map((q) => (
-              <li key={q}>{q}</li>
-            ))}
-          </ul>
         </div>
       )}
     </Card>

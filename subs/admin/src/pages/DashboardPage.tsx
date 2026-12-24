@@ -1,7 +1,7 @@
 /**
- * Dashboard — the admin landing page. Action Center + Iris panel side by side,
- * System Map full-width below. Ported from pages/dashboard.js (same layout; the
- * components now own their own data loading instead of the page orchestrating it).
+ * Dashboard — the admin landing page (#730 refreshed layout): Iris command bar
+ * full-width on top, the three-column Action Center, then Tools and the grouped
+ * System Map. Components own their own data loading.
  */
 import { PageHeader } from '@spookydecs/ui';
 import { ActionCenter } from '../components/ActionCenter';
@@ -15,14 +15,10 @@ export default function DashboardPage() {
         title="SpookyDecs Admin"
         subtitle="Operational overview across every subdomain."
       />
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <div className="lg:col-span-2">
-          <ActionCenter />
-        </div>
-        <div>
-          <IrisPanel />
-        </div>
+      <div className="mb-4">
+        <IrisPanel />
       </div>
+      <ActionCenter />
       <SystemMap />
     </div>
   );
