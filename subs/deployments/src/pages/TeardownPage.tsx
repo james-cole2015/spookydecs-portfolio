@@ -27,6 +27,8 @@ import { StatusChip } from '../components/StatusChip';
 import { LockedFlowNotice } from '../components/LockedFlowNotice';
 import { hydrateZones } from '../lib/teardownHydrate';
 import type { TItem, TZone } from '../lib/teardownHydrate';
+import { unresolvedFromTeardownError } from '../lib/teardownOverride';
+import type { UnresolvedDecoration } from '../api/deploymentsApi';
 import type { Deployment } from '../config/deploymentsConfig';
 
 const ZONE_ORDER: Record<string, number> = { FY: 1, BY: 2, SY: 3 };
@@ -51,6 +53,7 @@ export default function TeardownPage() {
   const [tearingDown, setTearingDown] = useState<string | null>(null);
   const [completeOpen, setCompleteOpen] = useState(false);
   const [completing, setCompleting] = useState(false);
+  const [unresolved, setUnresolved] = useState<UnresolvedDecoration[] | null>(null);
 
   async function load() {
     setLoading(true);
@@ -81,13 +84,19 @@ export default function TeardownPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [deploymentId]);
 
-  async function handleStart() {
+  async function handleStart(overrideUnresolved = false) {
     setStarting(true);
     try {
-      await apiTeardownStart(deploymentId);
+      await apiTeardownStart(deploymentId, { overrideUnresolved });
+      setUnresolved(null);
       setIsStarted(true);
       setDeployment((prev) => (prev ? { ...prev, status: 'active_teardown' } : prev));
     } catch (e: any) {
+      const gate = unresolvedFromTeardownError(e);
+      if (gate) {
+        setUnresolved(gate);
+        return;
+      }
       toast.showError('Failed to start teardown: ' + (e?.message || ''));
     } finally {
       setStarting(false);
@@ -168,7 +177,7 @@ export default function TeardownPage() {
             <Button
               color="primary"
               isLoading={starting}
-              onPress={handleStart}
+              onPress={() => handleStart()}
               data-testid="teardown-start"
             >
               Start Teardown
@@ -239,9 +248,44 @@ export default function TeardownPage() {
         onConfirm={handleComplete}
         onClose={() => setCompleteOpen(false)}
       />
+
+      <ConfirmDialog
+        isOpen={unresolved !== null}
+        title="Unrecorded staged decorations"
+        body={
+          <div className="flex flex-col gap-3">
+            <p>
+              These decorations were staged but never recorded. Start teardown anyway? After archive an
+              admin can record them with Amend.
+            </p>
+            <ul className="flex flex-col gap-1" data-testid="teardown-override-list">
+              {(unresolved || []).map((u) => (
+                <li key={u.item_id} className="flex items-center gap-2">
+                  <span className="font-medium">{u.short_name || u.item_id}</span>
+                  <span className="text-small text-default-500">{u.item_id}</span>
+                  {u.tote_id ? (
+                    <span className="text-small text-default-500">{u.tote_id}</span>
+                  ) : (
+                    <Chip size="sm" variant="flat" color="warning">
+                      Loose
+                    </Chip>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+        }
+        confirmLabel="Start teardown anyway"
+        confirmColor="warning"
+        confirmTestId="teardown-override-confirm"
+        isLoading={starting}
+        onConfirm={() => handleStart(true)}
+        onClose={() => setUnresolved(null)}
+      />
     </>
   );
 }
+
 
 function ZonePanel({
   zone,
