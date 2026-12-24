@@ -385,9 +385,14 @@ export async function stageItems(deploymentId: string, itemIds: string[]): Promi
   return await stageTote(deploymentId, { item_ids: itemIds });
 }
 
-export async function apiTeardownStart(deploymentId: string): Promise<any> {
+export async function apiTeardownStart(
+  deploymentId: string,
+  opts: { overrideUnresolved?: boolean } = {},
+): Promise<any> {
   if (!auth().hasMinRole('builder')) throw new Error('Insufficient permissions');
-  return await apiCall(`/deployments/${deploymentId}/teardown/start`, 'POST');
+  // #717 A5: the override flag is only sent when set (body stays null otherwise, as before).
+  const body = opts.overrideUnresolved ? { override_unresolved: true } : null;
+  return await apiCall(`/deployments/${deploymentId}/teardown/start`, 'POST', body);
 }
 
 export async function apiTeardownItem(deploymentId: string, itemId: string): Promise<any> {
