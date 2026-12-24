@@ -5,10 +5,8 @@ import { useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { Button, Card, CardBody, Divider } from '@heroui/react';
 import {
-  Breadcrumbs, PageHeader, Typography, useToast, useAuth, useConfig,
+  Breadcrumbs, PageHeader, Typography, useToast, useAuth,
   DeploymentIntakePrompt, type DeploymentIntakeItem,
-  useActiveDeployments, decidePackModeForCreate, lookupActiveDeployments, NO_DEPLOYMENT_SELF_PACK_LOCATION,
-  NO_DEPLOYMENT_SELF_PACK_NOTE,
 } from '@spookydecs/ui';
 import { CLASS_HIERARCHY, TYPE_ICONS, getClassIcon, PACK_MODES } from '../config/itemsConfig';
 import { BasicFields, ClassSpecificFields, VendorFields, StorageFields } from '../components/ItemFormFields';
@@ -22,8 +20,7 @@ const STEP_LABELS = ['Class', 'Type', 'Details', 'Review'] as const;
 export default function CreatePage() {
   const navigate = useNavigate();
   const toast = useToast();
-  const { hasMinRole, buildHeaders } = useAuth();
-  const config = useConfig();
+  const { hasMinRole } = useAuth();
   const [step, setStep] = useState<Step>(1);
   const [saving, setSaving] = useState(false);
   // #694: items just created, offered to a live deployment before leaving the page.
@@ -45,14 +42,6 @@ export default function CreatePage() {
 
   const selectedClass     = watch('class');
   const selectedClassType = watch('class_type');
-  // #694 amendment: review-step note when no deployment is active (same decision as onSave).
-  const reviewSeason = watch('season');
-  const reviewLookup = useActiveDeployments(reviewSeason, step === 4);
-  const reviewDecision = decidePackModeForCreate({
-    packMode: watch('pack_mode'),
-    lookup: step === 4 && !reviewLookup.loading ? reviewLookup : null,
-    hasExplicitPlacement: !!(watch('storage_tote_id') || watch('storage_location')),
-  });
 
   if (!hasMinRole('builder')) {
     return (
@@ -82,20 +71,7 @@ export default function CreatePage() {
   async function onSave(data: ItemFormValues) {
     setSaving(true);
     try {
-      // #694 amendment: resolve active deployments BEFORE POST /items. None active + the
-      // unit-less tote mode => create as a self-packed unit in 'Other' (single-packed path,
-      // #637). Lookup errors fail open (unchanged Ready flow).
-      const lookup = await lookupActiveDeployments(config.API_ENDPOINT, buildHeaders(), data.season);
-      const decision = decidePackModeForCreate({
-        packMode: data.pack_mode,
-        lookup,
-        hasExplicitPlacement: !!(data.storage_tote_id || data.storage_location),
-      });
-      const payload = buildCreatePayload(
-        decision.selfPacked
-          ? { ...data, pack_mode: decision.packMode, storage_location: decision.toteLocation ?? NO_DEPLOYMENT_SELF_PACK_LOCATION }
-          : data,
-      );
+      const payload = buildCreatePayload(data);
       // createItem resolves the { preview, confirmation } wrapper — there is no top-level
       // `id` on it, so navigating to `/${item.id}` landed on `/undefined` → "item not found"
       // (#446). Route back to the items list on success instead; the new record shows there.
@@ -238,9 +214,6 @@ export default function CreatePage() {
             <CardBody>
               <Typography type="h6" className="mb-3">4. Review & Confirm</Typography>
               <ReviewSummary values={getValues()} />
-              {reviewDecision.selfPacked && (
-                <p className="mt-3 text-sm text-foreground-500">{NO_DEPLOYMENT_SELF_PACK_NOTE}</p>
-              )}
               <div className="flex gap-3 justify-end mt-4">
                 <Button variant="flat" type="button" onPress={() => setStep(3)}>← Back</Button>
                 <Button color="primary" type="submit" isLoading={saving}>

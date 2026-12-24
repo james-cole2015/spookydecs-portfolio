@@ -1,13 +1,9 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import {
   filterActiveDeployments,
   interpretStageResponse,
   deploymentsStagingUrl,
   resolveDeploymentsOrigin,
-  decidePackModeForCreate,
-  lookupActiveDeployments,
-  NO_DEPLOYMENT_SELF_PACK_LOCATION,
-  NO_DEPLOYMENT_SELF_PACK_NOTE,
 } from '../../../../packages/ui/src/lib/deploymentIntake';
 
 const dep = (deployment_id: string, season: string, status: string) => ({ deployment_id, season, status });
@@ -68,52 +64,5 @@ describe('deployments origin helpers', () => {
   it('resolves DEPLOY_ADMIN', () => {
     expect(resolveDeploymentsOrigin({ DEPLOY_ADMIN: 'https://d.example.com/' })).toBe('https://d.example.com');
     expect(resolveDeploymentsOrigin({})).toBe('');
-  });
-});
-
-describe('decidePackModeForCreate (#694 amendment)', () => {
-  const none = { deployments: [], error: null };
-  const active = { deployments: [dep('H1', 'Halloween', 'active_setup')], error: null };
-  it('none active + tote -> self-packed single in Other', () => {
-    expect(decidePackModeForCreate({ packMode: 'tote', lookup: none })).toEqual({
-      selfPacked: true,
-      packMode: 'single',
-      toteLocation: 'Other',
-    });
-    expect(NO_DEPLOYMENT_SELF_PACK_LOCATION).toBe('Other');
-  });
-  it('none active + explicit single / oversized -> unchanged', () => {
-    expect(decidePackModeForCreate({ packMode: 'single', lookup: none })).toEqual({ selfPacked: false, packMode: 'single' });
-    expect(decidePackModeForCreate({ packMode: 'oversized', lookup: none })).toEqual({ selfPacked: false, packMode: 'oversized' });
-  });
-  it('none active + tote with explicit tote id/location -> unchanged', () => {
-    expect(decidePackModeForCreate({ packMode: 'tote', lookup: none, hasExplicitPlacement: true }).selfPacked).toBe(false);
-  });
-  it('active deployment -> unchanged', () => {
-    expect(decidePackModeForCreate({ packMode: 'tote', lookup: active })).toEqual({ selfPacked: false, packMode: 'tote' });
-  });
-  it('lookup error or unresolved -> fail open (unchanged)', () => {
-    expect(decidePackModeForCreate({ packMode: 'tote', lookup: { deployments: [], error: 'HTTP 500' } }).selfPacked).toBe(false);
-    expect(decidePackModeForCreate({ packMode: 'tote', lookup: null }).selfPacked).toBe(false);
-  });
-  it('note copy is the approved string', () => {
-    expect(NO_DEPLOYMENT_SELF_PACK_NOTE).toBe(
-      'No active deployment: this item will be created as a self-packed unit in location Other. Update its location in Storage.',
-    );
-  });
-});
-
-describe('lookupActiveDeployments (#694 amendment)', () => {
-  const mk = (res: unknown) => vi.fn().mockResolvedValue(res) as unknown as typeof fetch;
-  it('filters by season/status', async () => {
-    const f = mk({ ok: true, json: async () => ({ data: [dep('H1', 'Halloween', 'active_setup'), dep('C1', 'Christmas', 'completed')] }) });
-    const r = await lookupActiveDeployments('https://api', { a: 'b' }, 'Halloween', f);
-    expect(r.error).toBeNull();
-    expect(r.deployments.map((d) => d.deployment_id)).toEqual(['H1']);
-  });
-  it('returns error (no throw) on HTTP failure or network error', async () => {
-    expect((await lookupActiveDeployments('x', {}, 'Shared', mk({ ok: false, status: 500 }))).error).toBe('HTTP 500');
-    const boom = vi.fn().mockRejectedValue(new Error('net')) as unknown as typeof fetch;
-    expect((await lookupActiveDeployments('x', {}, 'Shared', boom)).error).toBe('net');
   });
 });
