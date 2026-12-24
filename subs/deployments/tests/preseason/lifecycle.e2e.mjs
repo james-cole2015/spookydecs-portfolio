@@ -515,7 +515,11 @@ async function main() {
         try { st = await itemStatus(id); } catch { rejected.add(id); continue; }
         if (!['Packed', 'Staged'].includes(st)) { rejected.add(id); continue; }
         const detail = await api('GET', `/items/${id}`);
-        const port = targetPort(detail.data ?? detail.body);
+        const rec = detail.data ?? detail.body;
+        // #695: Accessories (cords/plugs) can never be declared and advance on wiring — the pool
+        // draw is for declarable Lights/Decorations only; Accessories have their own phase (13.8).
+        if (rec?.class === 'Accessory') { rejected.add(id); continue; }
+        const port = targetPort(rec);
         if (!port) { rejected.add(id); continue; }
         consumedFromPool.add(id);
         return { id, port };
@@ -651,13 +655,13 @@ async function main() {
 
       // #470: item.status never carries 'Staged' for tote-resident items — the
       // STAGING-{tote_id} record's item_ids list is the sole staged signal, and
-      // selected items stay 'Packed' until create_connection/create_placement
-      // advances them to 'PreDeployment'.
+      // selected items stay 'Packed' until create_placement (declare) advances them to
+      // 'PreDeployment' (#695 C7; wiring only advances an Accessory).
       const stagedIds = stagedItemIds(tote.id);
       assert(stagedIds !== null, `STAGING-${tote.id} record was not written`);
       for (const id of selected) {
         assert(stagedIds.includes(id), `${id} missing from STAGING-${tote.id}.item_ids`);
-        assertEq(await itemStatus(id), 'Packed', `staged tote content ${id} stays Packed until connected`);
+        assertEq(await itemStatus(id), 'Packed', `staged tote content ${id} stays Packed until declared`);
       }
       // Unselected contents must be left alone — partial staging must not over-reach.
       const unselected = contents.filter((id) => !selected.includes(id));
@@ -754,7 +758,8 @@ async function main() {
       assert(res.data.session_id === undefined, 'connection record still carries a session_id — sessions should be gone');
       S.connectionId = res.data.connection_id;
       S.connectionItemId = S.declared.id;
-      assertEq(await itemStatus(S.declared.id), 'PreDeployment', `connected item ${S.declared.id} status`);
+      // #695 C7: wiring a non-Accessory leaves its status alone — it was advanced by the declare (phase 7).
+      assertEq(await itemStatus(S.declared.id), 'PreDeployment', `connected item ${S.declared.id} stays PreDeployment (declared in phase 7)`);
     }, { critical: true });
 
     // ── 9.5 ──────────────────────────────────────────────────────────────────
@@ -911,6 +916,9 @@ async function main() {
     const removalConn = await phase(12.2, 'Removal fixture — create second connection', async () => {
       if (!removalFixture) throw new FixtureMissing('no removal fixture (see 12.1)');
       const { fromPort, to2 } = removalFixture;
+      // #695 C7: this fixture is wired but NOT declared (a declaration would keep it in the zone set
+      // after the connection is removed, breaking phase 13), so wiring must leave its status alone.
+      const before = await itemStatus(to2.id);
       const res = await api('POST', `/deployments/${DEPLOYMENT_ID}/connections`, {
         zone_code: S.connZone,
         from_item_id: S.connFromItemId,
@@ -920,7 +928,7 @@ async function main() {
         notes: 'pre-season gate — removal fixture (#552)',
       });
       assert(res.status === 200 || res.status === 201, `POST /connections (removal fixture): ${res.status} ${JSON.stringify(res.body)?.slice(0, 160)}`);
-      assertEq(await itemStatus(to2.id), 'PreDeployment', `removal-candidate ${to2.id} status`);
+      assertEq(await itemStatus(to2.id), before, `removal-candidate ${to2.id} status unchanged by wiring (#695 C7)`);
       return { connectionId: res.data.connection_id, toItemId: to2.id };
     });
 
