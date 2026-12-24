@@ -6,30 +6,15 @@
  */
 import { useEffect, useState } from 'react';
 import { Button, Card, CardBody, CardFooter, CardHeader, Tab, Tabs } from '@heroui/react';
-import {
-  fetchInspectorStats,
-  fetchMaintenanceOverdueSummary,
-  fetchWorkbenchStats,
-  getSubdomainUrls,
-} from '../api/adminApi';
+import { getSubdomainUrls } from '../api/adminApi';
 import type {
   InspectorStats,
   MaintenanceOverdueSummary,
   SubdomainUrls,
   WorkbenchStats,
 } from '../config/adminConfig';
+import type { DashboardStats, Load } from '../hooks/useDashboardStats';
 import { KpiRow, type Kpi } from './KpiRow';
-
-type Load<T> = { state: 'loading' } | { state: 'error' } | { state: 'ok'; data: T };
-
-const loading = { state: 'loading' } as const;
-
-function settle<T>(p: Promise<T | null | undefined>): Promise<Load<T>> {
-  return p.then(
-    (data): Load<T> => (data ? { state: 'ok', data } : { state: 'error' }),
-    (): Load<T> => ({ state: 'error' }),
-  );
-}
 
 type SeasonTab = 'off_season' | 'halloween' | 'christmas';
 
@@ -39,18 +24,12 @@ const SEASON_TABS: { key: SeasonTab; label: string }[] = [
   { key: 'christmas', label: 'Christmas' },
 ];
 
-export function ActionCenter() {
-  const [inspector, setInspector] = useState<Load<InspectorStats>>(loading);
-  const [workbench, setWorkbench] = useState<Load<WorkbenchStats>>(loading);
-  const [summary, setSummary] = useState<Load<MaintenanceOverdueSummary>>(loading);
+export function ActionCenter({ dash }: { dash: DashboardStats }) {
+  const { inspector, workbench, maintenance: summary, retryMaintenance, retrying } = dash;
   const [urls, setUrls] = useState<SubdomainUrls | null>(null);
-  const [retrying, setRetrying] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
-    void settle(fetchInspectorStats()).then((r) => !cancelled && setInspector(r));
-    void settle(fetchWorkbenchStats()).then((r) => !cancelled && setWorkbench(r));
-    void settle(fetchMaintenanceOverdueSummary()).then((r) => !cancelled && setSummary(r));
     getSubdomainUrls().then(
       (u) => !cancelled && setUrls(u),
       () => undefined,
@@ -60,12 +39,6 @@ export function ActionCenter() {
     };
   }, []);
 
-  const retrySummary = async () => {
-    setRetrying(true);
-    setSummary(await settle(fetchMaintenanceOverdueSummary()));
-    setRetrying(false);
-  };
-
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
       <InspectorPanel load={inspector} url={urls?.inspector || '#'} />
@@ -73,7 +46,7 @@ export function ActionCenter() {
         load={workbench}
         summary={summary}
         url={urls?.workbench || '#'}
-        onRetry={retrySummary}
+        onRetry={() => void retryMaintenance()}
         retrying={retrying}
       />
     </div>

@@ -29,7 +29,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { ToolRow } from './ToolRow';
-import { calculateSystemHealth, fetchSubStats, getSubdomainUrls } from '../api/adminApi';
+import { fetchSubStats, getSubdomainUrls } from '../api/adminApi';
 import {
   SUBDOMAINS,
   SUBDOMAIN_GROUPS,
@@ -37,36 +37,29 @@ import {
   type SubStats,
   type Subdomain,
   type SubdomainUrls,
-  type SystemHealth,
 } from '../config/adminConfig';
+import { liveMeta, type LiveMeta } from '../lib/liveMeta';
+import type { DashboardStats } from '../hooks/useDashboardStats';
 import { overallStatus } from '../config/validationRegistry';
 
-export function SystemMap() {
+export function SystemMap({ dash }: { dash: DashboardStats }) {
   const navigate = useNavigate();
   const [urls, setUrls] = useState<SubdomainUrls | null>(null);
-  const [, setHealth] = useState<SystemHealth>({});
   const [stats, setStats] = useState<Record<string, SubStats>>({});
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
-        const [healthData, urlData] = await Promise.all([calculateSystemHealth(), getSubdomainUrls()]);
+        const urlData = await getSubdomainUrls();
         if (cancelled) return;
-        setHealth(healthData);
         setUrls(urlData);
 
-        // Fan out to /stats/{key} for every tile that declares a statsKey.
-        const withStats = SUBDOMAINS.filter((s) => s.statsKey);
-        const results = await Promise.all(
-          withStats.map(async (s) => [s.statsKey as string, await fetchSubStats(s.statsKey as string)] as const),
-        );
+        // Items is the only tile fed by /stats/{key}; the other live statuses come
+        // from the shared useDashboardStats hook so nothing double-fires (#731).
+        const items = await fetchSubStats('items');
         if (cancelled) return;
-        const next: Record<string, SubStats> = {};
-        for (const [key, data] of results) {
-          if (data) next[key] = data;
-        }
-        setStats(next);
+        setStats(items ? { items } : {});
       } catch (err) {
         console.error('Failed to load system data:', err);
       }
@@ -109,7 +102,12 @@ export function SystemMap() {
                 <div className="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(200px,100%),1fr))] gap-2.5">
                   {members.map((sub) => {
                     const url = sub.urlKey ? urls?.[sub.urlKey] || '' : '';
-                    const st = sub.statsKey ? stats[sub.statsKey] : undefined;
+                    const meta = liveMeta(sub.statsKey, {
+                      items: stats.items,
+                      inspector: dash.inspector.state === 'ok' ? dash.inspector.data : null,
+                      workbench: dash.workbench.state === 'ok' ? dash.workbench.data : null,
+                      maintenance: dash.maintenance.state === 'ok' ? dash.maintenance.data : null,
+                    });
                     return (
                       <SubCard
                         key={sub.id}
@@ -118,11 +116,7 @@ export function SystemMap() {
                         description={sub.shortDescription ?? sub.description}
                         href={url || undefined}
                         disabled={sub.placeholder || !url}
-                        status={
-                          st && st.total_items !== undefined
-                            ? `${Number(st.total_items).toLocaleString('en-US')} items`
-                            : undefined
-                        }
+                        status={meta ?? undefined}
                       />
                     );
                   })}
@@ -150,7 +144,7 @@ function SectionLabel({ title, aside }: { title: string; aside: string }) {
  * Compact System Map card: icon tile + title + optional status slot + arrow, short
  * description beneath. Links out to the sub (hostname as the native tooltip); an
  * inactive card (no URL / placeholder) is dimmed and not a link. Status slot is
- * left empty unless data exists (live status is #731).
+ * left empty unless data exists (live status, #731).
  */
 function SubCard({
   Icon,
@@ -165,7 +159,7 @@ function SubCard({
   description: string;
   href?: string;
   disabled?: boolean;
-  status?: string;
+  status?: LiveMeta;
 }) {
   const inactive = disabled || !href;
   const host = (() => {
@@ -190,7 +184,17 @@ function SubCard({
         </span>
         <h4 className="whitespace-nowrap text-small font-semibold text-foreground">{title}</h4>
         <span className="flex-1" />
-        {status && <span className="whitespace-nowrap text-[11px] tabular-nums text-default-600">{status}</span>}
+        {status && (
+          <span className="inline-flex items-center gap-[5px] whitespace-nowrap text-[11px] tabular-nums text-default-600">
+            {status.tone && (
+              <span
+                aria-hidden="true"
+                className={`h-2 w-2 flex-none rounded-full ${status.tone === 'danger' ? 'bg-danger' : 'bg-warning'}`}
+              />
+            )}
+            {status.label}
+          </span>
+        )}
         {!inactive && <ArrowUpRight size={14} className="flex-none text-default-300" aria-hidden="true" />}
       </div>
       <p className="line-clamp-2 pl-[34px] text-tiny text-default-500">{description}</p>

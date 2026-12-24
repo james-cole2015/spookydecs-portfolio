@@ -117,8 +117,9 @@ export async function fetchWorkbenchStats(): Promise<WorkbenchStats | null> {
 
     return result.data;
   } catch (error) {
+    // Rethrow so callers can tell "failed" from "zero" (#731); consumers isolate it.
     console.error('Error fetching workbench stats:', error);
-    return { active: 0, scheduled: 0, completed: 0 };
+    throw error;
   }
 }
 
@@ -144,7 +145,11 @@ export async function fetchSubStats(statsKey: string): Promise<SubStats | null> 
   if (!apiBase) return null;
 
   try {
-    const response = await fetch(`${apiBase}/stats/${statsKey}`);
+    const response = await fetch(`${apiBase}/stats/${statsKey}`, { headers: buildHeaders() });
+    if (response.status === 401) {
+      await redirectToLogin();
+      return null;
+    }
     if (!response.ok) return null;
     const result = await response.json();
     return result.success ? result.data : null;
