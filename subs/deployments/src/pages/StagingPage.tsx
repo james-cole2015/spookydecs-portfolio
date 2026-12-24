@@ -13,6 +13,8 @@ import {
   type Filters,
 } from '@spookydecs/ui';
 import { getDeployment, getStagingTotes, stageItems, stageTote } from '../api/deploymentsApi';
+import { LockedFlowNotice } from '../components/LockedFlowNotice';
+import { isFlowOpen, lockReason } from '../lib/deploymentLock';
 import { getStageFailureMessage, type Deployment } from '../config/deploymentsConfig';
 
 interface Tote {
@@ -41,10 +43,12 @@ function PropCard({
   item,
   isStaged,
   onStage,
+  stageDisabled,
 }: {
   item: NonPackableItem;
   isStaged: boolean;
   onStage?: () => void;
+  stageDisabled?: boolean;
 }) {
   return (
     <Card className={isStaged ? 'opacity-90' : ''} data-testid={`item-card-${item.id}`}>
@@ -75,7 +79,7 @@ function PropCard({
               ✓ Staged
             </Chip>
           ) : (
-            <Button size="sm" color="primary" onPress={onStage}>
+            <Button size="sm" color="primary" onPress={onStage} isDisabled={stageDisabled}>
               Stage Item
             </Button>
           )}
@@ -90,10 +94,12 @@ function ToteCard({
   tote,
   isStaged,
   onStage,
+  stageDisabled,
 }: {
   tote: Tote;
   isStaged: boolean;
   onStage?: () => void;
+  stageDisabled?: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
   const itemCount = tote.contents_count || 0;
@@ -126,7 +132,7 @@ function ToteCard({
               ✓ Staged
             </Chip>
           ) : (
-            <Button size="sm" color="primary" onPress={onStage}>
+            <Button size="sm" color="primary" onPress={onStage} isDisabled={stageDisabled}>
               Stage Tote
             </Button>
           )}
@@ -261,6 +267,12 @@ export default function StagingPage() {
   if (loading) return <LoadingState label="Loading staging area…" />;
   if (error) return <ErrorState message={error} onRetry={() => navigate(`/builder/${deploymentId}`)} />;
 
+  if (deployment?.status === 'archived') {
+    return <LockedFlowNotice deploymentId={deploymentId} status="archived" flow="staging" />;
+  }
+  // Staging is open only in SETUP (server A1 `stage`); outside it the stage buttons are disabled.
+  const stageClosed = !isFlowOpen(deployment?.status, 'staging');
+
   const readySeasons = ['All', ...Array.from(new Set(looseReady.map((i) => i.season).filter(Boolean) as string[])).sort()];
   const readyQuery = (readyFilters.search || '').trim().toLowerCase();
   const filteredReady = looseReady.filter((i) => {
@@ -284,6 +296,11 @@ export default function StagingPage() {
         title="Staging Area"
         subtitle="Stage totes for deployment, or review what's already been staged."
       />
+      {stageClosed && (
+        <Chip color="warning" variant="flat" className="mb-4" data-testid="staging-closed-notice">
+          {lockReason(deployment?.status, 'staging')}
+        </Chip>
+      )}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <div className="flex flex-col gap-6">
@@ -299,7 +316,7 @@ export default function StagingPage() {
             ) : (
               <div className="flex flex-col gap-3">
                 {totes.map((tote) => (
-                  <ToteCard key={tote.id} tote={tote} isStaged={false} onStage={() => setConfirmTote(tote)} />
+                  <ToteCard key={tote.id} tote={tote} isStaged={false} onStage={() => setConfirmTote(tote)} stageDisabled={stageClosed} />
                 ))}
               </div>
             )}
@@ -317,7 +334,7 @@ export default function StagingPage() {
             ) : (
               <div className="flex flex-col gap-3">
                 {nonPackable.map((item) => (
-                  <PropCard key={item.id} item={item} isStaged={false} onStage={() => setConfirmItem(item)} />
+                  <PropCard key={item.id} item={item} isStaged={false} onStage={() => setConfirmItem(item)} stageDisabled={stageClosed} />
                 ))}
               </div>
             )}
@@ -348,7 +365,7 @@ export default function StagingPage() {
             ) : (
               <div className="flex flex-col gap-3">
                 {filteredReady.map((item) => (
-                  <PropCard key={item.id} item={item} isStaged={false} onStage={() => setConfirmItem(item)} />
+                  <PropCard key={item.id} item={item} isStaged={false} onStage={() => setConfirmItem(item)} stageDisabled={stageClosed} />
                 ))}
               </div>
             )}
