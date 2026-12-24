@@ -44,7 +44,7 @@ export interface Subdomain {
   urlKey?: string;
   /** Key into the system-health map. */
   healthKey?: string;
-  /** Key into the per-sub stats map (only items carries live stats today). */
+  /** Live-status key: 'items' via /stats/items; 'workbench' | 'maintenance' | 'inspector' via useDashboardStats (#731). */
   statsKey?: string;
   /** Internal SPA route (no external URL), e.g. the Iris search-text manager. */
   internalRoute?: string;
@@ -134,6 +134,7 @@ export const SUBDOMAINS: Subdomain[] = [
     shortDescription: 'Repairs and inspections',
     urlKey: 'maintenance',
     healthKey: 'maintenance',
+    statsKey: 'maintenance',
   },
   {
     id: 'workbench',
@@ -144,6 +145,7 @@ export const SUBDOMAINS: Subdomain[] = [
     shortDescription: 'Repairs and custom builds',
     urlKey: 'workbench',
     healthKey: 'workbench',
+    statsKey: 'workbench',
   },
   {
     id: 'images',
@@ -184,6 +186,7 @@ export const SUBDOMAINS: Subdomain[] = [
     shortDescription: 'Data quality checks',
     urlKey: 'inspector',
     healthKey: 'inspector',
+    statsKey: 'inspector',
   },
   {
     id: 'tracker',
@@ -268,7 +271,7 @@ export interface WorkbenchStats {
   completed?: number;
 }
 
-/** Live per-sub stats (only items is populated today). */
+/** Live per-sub stats from /stats/{key} (items only; the others come from useDashboardStats). */
 export interface SubStats {
   total_items?: number;
   [key: string]: unknown;

@@ -1,11 +1,12 @@
 /**
  * Dashboard — the admin landing page (#730, "Neutral + refined" mockup): title row with
  * the validation health indicator, Iris command bar + suggestion pills, the Inspector /
- * Workbench stat panels, Tools, then the grouped System Map. Components own their data.
+ * Workbench stat panels, Tools, then the grouped System Map. Stat fetches run once in useDashboardStats and are shared by the panels and the System Map.
  */
 import { ActionCenter } from '../components/ActionCenter';
 import { IrisPanel } from '../components/IrisPanel';
 import { SystemMap } from '../components/SystemMap';
+import { useDashboardStats } from '../hooks/useDashboardStats';
 import { overallStatus } from '../config/validationRegistry';
 
 /** Health line from the Run Validation roll-up; hidden when there is no last-run data. */
@@ -30,6 +31,7 @@ function ValidationHealth() {
 }
 
 export default function DashboardPage() {
+  const dash = useDashboardStats();
   return (
     <div className="mx-auto flex min-w-0 max-w-[1140px] flex-col gap-5 pt-1 sm:gap-7">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -40,8 +42,8 @@ export default function DashboardPage() {
         <ValidationHealth />
       </div>
       <IrisPanel />
-      <ActionCenter />
-      <SystemMap />
+      <ActionCenter dash={dash} />
+      <SystemMap dash={dash} />
     </div>
   );
 }
