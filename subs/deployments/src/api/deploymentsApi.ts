@@ -422,3 +422,53 @@ export async function apiTeardownComplete(deploymentId: string): Promise<any> {
   if (!auth().hasMinRole('builder')) throw new Error('Insufficient permissions');
   return await apiCall(`/deployments/${deploymentId}/teardown/complete`, 'POST');
 }
+
+// Amend an archived deployment (#717, A3). Admin only; the server is the authority on every rule.
+
+export type AmendKind = 'placement' | 'connection';
+
+export interface AmendRequest {
+  kind: AmendKind;
+  zone_code: string;
+  item_id: string;
+  from_item_id?: string;
+  from_port?: string;
+  to_port?: string;
+  photo_ids?: string[];
+  reason: string;
+  dry_run?: boolean;
+}
+
+export interface AmendSnapshotItem {
+  short_name?: string;
+  class?: string;
+  class_type?: string;
+  status?: string;
+}
+
+export interface AmendPlan {
+  kind: AmendKind;
+  zone_code: string;
+  record: Record<string, any>;
+  snapshot_record?: Record<string, any>;
+  zone_items_add: string[];
+  snapshot_items_add: Record<string, AmendSnapshotItem>;
+  stats_delta: Record<string, any>;
+  item_deployment_data?: Record<string, any>;
+  amendment_entry?: Record<string, any>;
+  backfilled?: boolean;
+}
+
+export interface AmendResult {
+  dry_run: boolean;
+  applied?: boolean;
+  record_id?: string;
+  plan: AmendPlan;
+}
+
+/** POST /deployments/{id}/amend. Resolves the unwrapped `data` ({dry_run, plan, applied?, record_id?}). */
+export async function amendDeployment(deploymentId: string, body: AmendRequest): Promise<AmendResult> {
+  if (!auth().hasMinRole('admin')) throw new Error('Insufficient permissions');
+  const res = await apiCall(`/deployments/${deploymentId}/amend`, 'POST', body);
+  return (res?.data ?? res) as AmendResult;
+}
