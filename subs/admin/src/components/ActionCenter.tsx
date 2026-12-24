@@ -1,63 +1,60 @@
 /**
- * Action Center — Inspector data-quality, Workbench and Maintenance panels as
- * three aligned columns (#889, panel B). At xl the columns share four subgrid
- * rows (title | stats | status | action); below xl they stack with divider rules.
- * Workbench shows the server's current season (no season filter).
+ * Action Center — two bordered stat panels side by side (#730, "Neutral + refined"
+ * mockup): Inspector (data quality) and Workbench (per-season project stats with an
+ * in-panel season toggle). Each panel isolates its own fetch: a failed source shows
+ * '–' rather than blanking the panel. Metrics with no data source today also show '–'.
  */
-import { useEffect, useState, type ReactNode } from 'react';
-import { Button, Card, CardBody, CardHeader, Spinner } from '@heroui/react';
-import { AlertTriangle, Search, Wrench } from 'lucide-react';
-import { ErrorState, StatRow, Typography } from '@spookydecs/ui';
+import { useEffect, useState } from 'react';
+import { Button, Card, CardBody, CardFooter, CardHeader, Tab, Tabs } from '@heroui/react';
 import {
   fetchInspectorStats,
   fetchMaintenanceOverdueSummary,
   fetchWorkbenchStats,
   getSubdomainUrls,
 } from '../api/adminApi';
-import {
-  SEASON_LABELS,
-  type InspectorStats,
-  type MaintenanceOverdueSummary,
-  type SubdomainUrls,
-  type WorkbenchStats,
+import type {
+  InspectorStats,
+  MaintenanceOverdueSummary,
+  SubdomainUrls,
+  WorkbenchStats,
 } from '../config/adminConfig';
+import { KpiRow, type Kpi } from './KpiRow';
+
+type Load<T> = { state: 'loading' } | { state: 'error' } | { state: 'ok'; data: T };
+
+const loading = { state: 'loading' } as const;
+
+function settle<T>(p: Promise<T | null | undefined>): Promise<Load<T>> {
+  return p.then(
+    (data): Load<T> => (data ? { state: 'ok', data } : { state: 'error' }),
+    (): Load<T> => ({ state: 'error' }),
+  );
+}
+
+type SeasonTab = 'off_season' | 'halloween' | 'christmas';
+
+const SEASON_TABS: { key: SeasonTab; label: string }[] = [
+  { key: 'off_season', label: 'Off-season' },
+  { key: 'halloween', label: 'Halloween' },
+  { key: 'christmas', label: 'Christmas' },
+];
 
 export function ActionCenter() {
-  const [inspector, setInspector] = useState<InspectorStats | null>(null);
-  const [workbench, setWorkbench] = useState<WorkbenchStats | null>(null);
-  const [summary, setSummary] = useState<MaintenanceOverdueSummary | null>(null);
-  const [summaryFailed, setSummaryFailed] = useState(false);
-  const [retrying, setRetrying] = useState(false);
+  const [inspector, setInspector] = useState<Load<InspectorStats>>(loading);
+  const [workbench, setWorkbench] = useState<Load<WorkbenchStats>>(loading);
+  const [summary, setSummary] = useState<Load<MaintenanceOverdueSummary>>(loading);
   const [urls, setUrls] = useState<SubdomainUrls | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [retrying, setRetrying] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
-    (async () => {
-      try {
-        // Summary failure is isolated: it must not blank the whole card.
-        const [insp, wb, subUrls, sum] = await Promise.all([
-          fetchInspectorStats(),
-          fetchWorkbenchStats(),
-          getSubdomainUrls(),
-          fetchMaintenanceOverdueSummary().then(
-            (v) => ({ ok: true as const, v }),
-            () => ({ ok: false as const, v: null }),
-          ),
-        ]);
-        if (cancelled) return;
-        setSummary(sum.v);
-        setSummaryFailed(!sum.ok || !sum.v);
-        setInspector(insp);
-        setWorkbench(wb);
-        setUrls(subUrls);
-      } catch (err) {
-        if (!cancelled) setError(err instanceof Error ? err.message : 'Failed to load');
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
+    void settle(fetchInspectorStats()).then((r) => !cancelled && setInspector(r));
+    void settle(fetchWorkbenchStats()).then((r) => !cancelled && setWorkbench(r));
+    void settle(fetchMaintenanceOverdueSummary()).then((r) => !cancelled && setSummary(r));
+    getSubdomainUrls().then(
+      (u) => !cancelled && setUrls(u),
+      () => undefined,
+    );
     return () => {
       cancelled = true;
     };
@@ -65,203 +62,143 @@ export function ActionCenter() {
 
   const retrySummary = async () => {
     setRetrying(true);
-    try {
-      const v = await fetchMaintenanceOverdueSummary();
-      setSummary(v);
-      setSummaryFailed(!v);
-    } catch {
-      setSummaryFailed(true);
-    } finally {
-      setRetrying(false);
-    }
+    setSummary(await settle(fetchMaintenanceOverdueSummary()));
+    setRetrying(false);
   };
 
-  const summaryUnavailable = summaryFailed || !summary;
-
   return (
-    <Card shadow="md" className="bg-content1">
-      <CardHeader>
-        <Typography type="h5" as="h2">
-          Action Center
-        </Typography>
-      </CardHeader>
-      <CardBody>
-        {loading ? (
-          <div className="flex flex-col items-center gap-3 py-8">
-            <Spinner color="secondary" />
-            <p className="text-default-500">Loading action center...</p>
-          </div>
-        ) : error ? (
-          <ErrorState message={`Failed to load action center: ${error}`} />
-        ) : (
-          <div className="grid grid-cols-1 gap-y-2 xl:grid-cols-3 xl:grid-rows-[repeat(4,auto)]">
-            {inspector && <InspectorSection stats={inspector} url={urls?.inspector || '#'} />}
-            {workbench && (
-              <WorkbenchSection
-                stats={workbench}
-                url={urls?.workbench || '#'}
-                overdueCount={summaryUnavailable ? null : summary!.records.count}
-              />
-            )}
-            <MaintenanceSection
-              summary={summaryUnavailable ? null : summary}
-              url={urls?.maintenance || '#'}
-              onRetry={retrySummary}
-              retrying={retrying}
-            />
-          </div>
-        )}
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <InspectorPanel load={inspector} url={urls?.inspector || '#'} />
+      <WorkbenchPanel
+        load={workbench}
+        summary={summary}
+        url={urls?.workbench || '#'}
+        onRetry={retrySummary}
+        retrying={retrying}
+      />
+    </div>
+  );
+}
+
+function PanelHeader({ name, subtitle, children }: { name: string; subtitle: string; children?: React.ReactNode }) {
+  return (
+    <CardHeader className="min-h-[56px] flex-wrap items-center justify-between gap-2 px-4 pb-0 pt-4">
+      <div className="flex flex-col">
+        <h2 className="text-small font-semibold text-foreground">{name}</h2>
+        <span className="text-tiny text-default-500">{subtitle}</span>
+      </div>
+      {children}
+    </CardHeader>
+  );
+}
+
+function PanelFooter({ url, children }: { url: string; children: React.ReactNode }) {
+  return (
+    <CardFooter className="border-t border-divider px-4 py-2.5">
+      <a href={url} className="text-small font-medium text-primary hover:underline">
+        {children}
+      </a>
+    </CardFooter>
+  );
+}
+
+const PANEL = 'border border-divider bg-content1';
+
+function InspectorPanel({ load, url }: { load: Load<InspectorStats>; url: string }) {
+  const stats = load.state === 'ok' ? load.data : null;
+  const pick = (v: number | undefined): number | null | undefined =>
+    load.state === 'loading' ? undefined : stats ? v || 0 : null;
+  const mode = stats?.by_resolution_mode || {};
+  const kpis: Kpi[] = [
+    { label: 'Open', value: pick(stats?.total_open), tone: 'danger' },
+    { label: 'Unanalyzed', value: pick(mode.unanalyzed), tone: 'warning' },
+    { label: 'Auto-resolved', value: pick(mode.auto_resolved), tone: 'yellow' },
+    { label: 'Dismissed', value: pick(mode.dismissed), tone: 'success' },
+  ];
+  return (
+    <Card shadow="none" className={PANEL}>
+      <PanelHeader name="Inspector" subtitle="Data quality and readiness" />
+      <CardBody className="gap-3.5 px-4 pb-4 pt-3.5">
+        <KpiRow kpis={kpis} />
       </CardBody>
+      <PanelFooter url={url}>View violations →</PanelFooter>
     </Card>
   );
 }
 
-const COLUMN =
-  'flex flex-col gap-2 border-t border-divider py-3 first:border-t-0 first:pt-2 ' +
-  'xl:row-span-4 xl:grid xl:grid-rows-subgrid xl:border-l xl:border-t-0 xl:px-4 xl:py-2 ' +
-  'xl:first:border-l-0 xl:first:pl-0 xl:last:pr-0';
-
-/** Status/action slots collapse when empty while stacked, hold their row at xl. */
-const SLOT = 'empty:hidden xl:empty:block';
-
-function Title({ icon, name, subtitle }: { icon: ReactNode; name: string; subtitle: string }) {
-  return (
-    <div className="flex items-start gap-2">
-      <span className="mt-0.5 text-secondary">{icon}</span>
-      <div className="flex flex-col">
-        <span className="text-small font-semibold text-foreground">{name}</span>
-        <span className="text-tiny text-default-500">{subtitle}</span>
-      </div>
-    </div>
-  );
-}
-
-function SectionButton({ url, children }: { url: string; children: ReactNode }) {
-  return (
-    <div className={SLOT}>
-      <Button as="a" href={url} variant="light" color="primary" size="sm" className="-ml-2">
-        {children}
-      </Button>
-    </div>
-  );
-}
-
-function InspectorSection({ stats, url }: { stats: InspectorStats; url: string }) {
-  const byMode = stats.by_resolution_mode || {};
-  const totalOpen = stats.total_open || 0;
-
-  return (
-    <section className={COLUMN}>
-      <Title icon={<Search size={18} />} name="Inspector" subtitle="Data quality and readiness" />
-      <StatRow
-        layout="grid"
-        size="sm"
-        stats={[
-          { label: 'Open', value: totalOpen, tone: 'danger' },
-          { label: 'Unanalyzed', value: byMode.unanalyzed || 0, tone: 'warning' },
-          { label: 'Auto-resolved', value: byMode.auto_resolved || 0, tone: 'primary' },
-          { label: 'Dismissed', value: byMode.dismissed || 0, tone: 'success' },
-        ]}
-      />
-      <div className={SLOT} />
-      <SectionButton url={url}>View Violations →</SectionButton>
-    </section>
-  );
-}
-
-function WorkbenchSection({
-  stats,
-  url,
-  overdueCount,
-}: {
-  stats: WorkbenchStats;
-  url: string;
-  overdueCount: number | null;
-}) {
-  const season = stats.current_season || 'off_season';
-  const { active = 0, scheduled = 0 } = (stats.seasons || {})[season] || {};
-  const seasonLabel = SEASON_LABELS[season] || season;
-
-  return (
-    <section className={COLUMN}>
-      <Title icon={<Wrench size={18} />} name="Workbench" subtitle={seasonLabel} />
-      <StatRow
-        layout="grid"
-        size="sm"
-        stats={[
-          { label: 'Active', value: active, tone: 'default' },
-          { label: 'Scheduled', value: scheduled, tone: 'default' },
-          {
-            label: 'Overdue · all seasons',
-            value: overdueCount ?? '–',
-            tone: overdueCount === null ? 'default' : overdueCount > 0 ? 'danger' : 'success',
-            span: 2,
-          },
-        ]}
-      />
-      <div className={SLOT}>
-        {overdueCount === null ? (
-          <p className="text-tiny text-default-500">Overdue: Unavailable</p>
-        ) : overdueCount === 0 ? (
-          <p className="text-small text-default-500">No overdue work</p>
-        ) : null}
-      </div>
-      <SectionButton url={url}>View Workbench →</SectionButton>
-    </section>
-  );
-}
-
-function MaintenanceSection({
+function WorkbenchPanel({
+  load,
   summary,
   url,
   onRetry,
   retrying,
 }: {
-  summary: MaintenanceOverdueSummary | null;
+  load: Load<WorkbenchStats>;
+  summary: Load<MaintenanceOverdueSummary>;
   url: string;
   onRetry: () => void;
   retrying: boolean;
 }) {
-  const records = summary?.records.count ?? null;
-  const critical = summary?.critical_repairs.records ?? null;
-  const allClear = summary !== null && records === 0 && critical === 0;
+  const [picked, setPicked] = useState<SeasonTab | null>(null);
+  const serverSeason = load.state === 'ok' ? load.data.current_season : undefined;
+  const tab: SeasonTab =
+    picked ?? (serverSeason === 'halloween' || serverSeason === 'christmas' ? serverSeason : 'off_season');
+
+  const num = (v: number | undefined): number | null | undefined =>
+    summary.state === 'loading' ? undefined : summary.state === 'ok' ? v ?? null : null;
+  const overdue = num(summary.state === 'ok' ? summary.data.records?.count : undefined);
+  const critical = num(summary.state === 'ok' ? summary.data.critical_repairs?.records : undefined);
+  const critTitle = 'Open critical repairs, any date (not season-specific)';
+
+  // '–' = no data source yet (Builds/Repairs split, staged items, unstaged totes, days remaining).
+  const kpis: Kpi[] =
+    tab === 'off_season'
+      ? [
+          { label: 'Builds', value: null },
+          { label: 'Repairs', value: null },
+          { label: 'Critical Repairs', value: critical, tone: 'danger', title: critTitle },
+          { label: 'Overdue', value: overdue, tone: 'warning', title: 'Overdue maintenance records' },
+        ]
+      : [
+          { label: 'Critical Repairs', value: critical, tone: 'danger', title: critTitle },
+          { label: 'Staged Items', value: null },
+          { label: 'Unstaged Totes', value: null, tone: 'warning' },
+          { label: 'Days Remaining', value: null },
+        ];
 
   return (
-    <section className={COLUMN}>
-      <Title icon={<AlertTriangle size={18} />} name="Maintenance" subtitle="Work needing action" />
-      <StatRow
-        layout="grid"
-        size="sm"
-        stats={[
-          {
-            label: summary === null ? 'Overdue records · Unavailable' : 'Overdue records',
-            value: records ?? '–',
-            tone: records === null ? 'default' : records > 0 ? 'danger' : 'success',
-          },
-          {
-            label: summary === null ? 'Critical repairs · Unavailable' : 'Critical repairs',
-            title: 'Open critical repairs, any date',
-            value: critical ?? '–',
-            tone: critical === null ? 'default' : critical > 0 ? 'danger' : 'success',
-          },
-        ]}
-      />
-      <div className={SLOT}>
-        {summary === null ? (
-          <div
-            role="alert"
-            className="flex flex-wrap items-center gap-3 rounded-large bg-warning-50 px-3 py-2 text-small text-warning-700"
-          >
+    <Card shadow="none" className={PANEL}>
+      <PanelHeader name="Workbench" subtitle="Project stats by season">
+        <Tabs
+          aria-label="Workbench season"
+          size="sm"
+          radius="sm"
+          selectedKey={tab}
+          onSelectionChange={(k) => setPicked(k as SeasonTab)}
+          classNames={{
+            tabList: 'gap-0 bg-content2 p-0.5',
+            tab: 'h-6 px-2.5 text-tiny',
+            cursor: 'bg-background shadow-none ring-1 ring-divider',
+            tabContent: 'text-default-500 group-data-[selected=true]:text-foreground',
+          }}
+        >
+          {SEASON_TABS.map((t) => (
+            <Tab key={t.key} title={t.label} />
+          ))}
+        </Tabs>
+      </PanelHeader>
+      <CardBody className="gap-3.5 px-4 pb-4 pt-3.5">
+        <KpiRow kpis={kpis} />
+        {summary.state === 'error' && (
+          <div role="alert" className="flex items-center gap-2 text-tiny text-warning-700">
             <span>Maintenance summary unavailable.</span>
-            <Button size="sm" variant="flat" color="warning" isLoading={retrying} onPress={onRetry}>
+            <Button size="sm" variant="flat" color="warning" isLoading={retrying} onPress={onRetry} className="h-6 min-w-0 px-2">
               Retry
             </Button>
           </div>
-        ) : allClear ? (
-          <p className="text-small text-success">Nothing overdue — all maintenance is on track.</p>
-        ) : null}
-      </div>
-      <SectionButton url={url}>View Maintenance →</SectionButton>
-    </section>
+        )}
+      </CardBody>
+      <PanelFooter url={url}>View workbench →</PanelFooter>
+    </Card>
   );
 }

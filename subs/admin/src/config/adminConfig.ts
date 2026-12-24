@@ -38,6 +38,8 @@ export interface Subdomain {
   kind: 'tool' | 'sub';
   title: string;
   description: string;
+  /** Short one-line copy for the System Map cards (#730 refined layout). */
+  shortDescription?: string;
   /** Key into the resolved subdomain-URL map (external link). */
   urlKey?: string;
   /** Key into the system-health map. */
@@ -62,6 +64,14 @@ export const SUBDOMAIN_GROUPS: { id: SubdomainGroup; label: string }[] = [
   { id: 'system', label: 'System' },
 ];
 
+/** System Map card order within each group (#730, per the mockup). */
+export const SYSTEM_MAP_ORDER = [
+  'ideas', 'workbench', 'maintenance',
+  'items', 'storage', 'images',
+  'deployments', 'gallery',
+  'finance', 'audit', 'inspector', 'tracker',
+];
+
 /** Dashboard tiles: 'sub' entries form the System Map, 'tool' entries the Tools section. */
 export const SUBDOMAINS: Subdomain[] = [
   {
@@ -70,6 +80,7 @@ export const SUBDOMAINS: Subdomain[] = [
     group: 'plan-build',
     title: 'Ideas',
     description: 'Brainstorm and plan future decoration projects and seasonal themes.',
+    shortDescription: 'Plan future displays',
     urlKey: 'ideas',
     healthKey: 'ideas',
   },
@@ -79,6 +90,7 @@ export const SUBDOMAINS: Subdomain[] = [
     group: 'inventory',
     title: 'Items',
     description: 'Manage your decoration, light, and accessory inventory.',
+    shortDescription: 'Decorations, lights, accessories',
     urlKey: 'items',
     healthKey: 'items',
     statsKey: 'items',
@@ -89,6 +101,7 @@ export const SUBDOMAINS: Subdomain[] = [
     group: 'inventory',
     title: 'Storage',
     description: 'Organize totes, bins, and storage locations across shed and garage.',
+    shortDescription: 'Totes, bins, locations',
     urlKey: 'storage',
     healthKey: 'storage',
   },
@@ -98,6 +111,7 @@ export const SUBDOMAINS: Subdomain[] = [
     group: 'run',
     title: 'Deployments',
     description: "Track what's out and when for each holiday season.",
+    shortDescription: "What's out, by season",
     urlKey: 'deployments',
     healthKey: 'deployments',
   },
@@ -107,6 +121,7 @@ export const SUBDOMAINS: Subdomain[] = [
     group: 'system',
     title: 'Finance',
     description: 'Track costs, receipts, and spending across all seasons.',
+    shortDescription: 'Costs and receipts',
     urlKey: 'finance',
     healthKey: 'finance',
   },
@@ -116,6 +131,7 @@ export const SUBDOMAINS: Subdomain[] = [
     group: 'plan-build',
     title: 'Maintenance',
     description: 'Schedule repairs, inspections, and maintenance tasks for your items.',
+    shortDescription: 'Repairs and inspections',
     urlKey: 'maintenance',
     healthKey: 'maintenance',
   },
@@ -125,6 +141,7 @@ export const SUBDOMAINS: Subdomain[] = [
     group: 'plan-build',
     title: 'Workbench',
     description: 'Project workspace for repairs, modifications, and custom builds.',
+    shortDescription: 'Repairs and custom builds',
     urlKey: 'workbench',
     healthKey: 'workbench',
   },
@@ -134,6 +151,7 @@ export const SUBDOMAINS: Subdomain[] = [
     group: 'inventory',
     title: 'Images',
     description: 'Visual catalog and documentation for all items.',
+    shortDescription: 'Photo catalog',
     urlKey: 'images',
     healthKey: 'images',
   },
@@ -143,6 +161,7 @@ export const SUBDOMAINS: Subdomain[] = [
     group: 'run',
     title: 'Gallery',
     description: 'Gallery of Previous Displays, Community Displays, and Project Builds.',
+    shortDescription: 'Past and community displays',
     urlKey: 'gallery',
     healthKey: 'gallery',
   },
@@ -152,6 +171,7 @@ export const SUBDOMAINS: Subdomain[] = [
     group: 'system',
     title: 'Audit',
     description: 'Review system logs, changes, and activity across all subdomains.',
+    shortDescription: 'Logs and activity',
     urlKey: 'audit',
     healthKey: 'audit',
   },
@@ -161,6 +181,7 @@ export const SUBDOMAINS: Subdomain[] = [
     group: 'system',
     title: 'Inspector',
     description: 'Data quality checks to identify and correct data integrity issues.',
+    shortDescription: 'Data quality checks',
     urlKey: 'inspector',
     healthKey: 'inspector',
   },
@@ -170,34 +191,35 @@ export const SUBDOMAINS: Subdomain[] = [
     group: 'system',
     title: 'Tracker',
     description: 'Manage epics, issues, and tasks for the SpookyDecs project.',
+    shortDescription: 'Epics, issues, tasks',
     urlKey: 'tracker',
   },
   {
     id: 'validation',
     kind: 'tool',
     title: 'Run Validation',
-    description: 'Check that each sub still works end to end before the season.',
+    description: 'Check each sub works end to end before the season.',
     internalRoute: '/validation',
   },
   {
     id: 'place-photo',
     kind: 'tool',
     title: 'Place Photo',
-    description: 'Attach a photo to an item or record by placing it on the right entity.',
+    description: 'Attach a photo to an item or record.',
     internalRoute: '/place-photo',
   },
   {
     id: 'iris-admin',
     kind: 'tool',
     title: 'Iris Admin',
-    description: 'Edit item search text and trigger vector index rebuilds for Iris.',
+    description: 'Edit item search text and rebuild Iris indexes.',
     internalRoute: '/search-text',
   },
   {
     id: 'add-outlet',
     kind: 'tool',
     title: 'Add Outlet',
-    description: 'Register a new power receptacle in a deployment zone (self-registering outlets).',
+    description: 'Register a new power receptacle in a deployment zone.',
     internalRoute: '/add-outlet',
   },
 ];
