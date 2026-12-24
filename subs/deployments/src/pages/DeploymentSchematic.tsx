@@ -427,7 +427,9 @@ export default function DeploymentSchematic({ embedded = false }: { embedded?: b
       const res = await getStagingTotes(id);
       const fromTotes = (res?.data?.staged_totes || []).flatMap((t: any) => t.contents_details || []);
       const loose = res?.data?.staged_non_packable || [];
-      const all: GraphItem[] = [...fromTotes, ...loose].filter(
+      // #776 C3: staged loose Ready items (no tote) are declarable too.
+      const looseReady = res?.data?.staged_loose_ready || [];
+      const all: GraphItem[] = [...fromTotes, ...loose, ...looseReady].filter(
         (i: any) => i.class !== 'Accessory' && i.class_type !== 'Receptacle',
       );
       setStagedOptions(all);

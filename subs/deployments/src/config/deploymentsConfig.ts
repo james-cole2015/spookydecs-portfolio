@@ -247,4 +247,44 @@ export function getSeasonBucketForDate(date: Date = new Date()): string {
   return `${date.getFullYear()} ${type}`;
 }
 
+/**
+ * Loose (no storage unit) staging card shape. Backend `shape_non_packable_item`
+ * (sd_deployments_stage_handler.py) is used for L&O items and, since #776, loose Ready items.
+ */
+export interface StagingLooseItem {
+  id: string;
+  short_name?: string;
+  class?: string;
+  class_type?: string;
+  type?: string;
+  season?: string;
+  status?: string;
+  location?: string;
+  images?: unknown;
+  staged_deployment_id?: string;
+}
+
+/** GET /deployments/{id}/stage `data` — loose-item keys only (C3, #776). */
+export interface StagingResponseLoose {
+  non_packable_items?: StagingLooseItem[];
+  staged_non_packable?: StagingLooseItem[];
+  /** Ready, packable, no tote, not stored (C1). */
+  loose_ready_items?: StagingLooseItem[];
+  loose_ready_items_count?: number;
+  staged_loose_ready?: StagingLooseItem[];
+  staged_loose_ready_count?: number;
+}
+
+/**
+ * POST /stage returns 200 even when every item fails (#776 C3): branch on
+ * `items_failed_count`, not the HTTP status. Returns an error message, or null on full success.
+ */
+export function getStageFailureMessage(res: any): string | null {
+  const data = res?.data ?? res;
+  const failed = Number(data?.items_failed_count || 0);
+  if (!failed) return null;
+  const first = Array.isArray(data?.items_failed) ? data.items_failed[0] : null;
+  return first?.error || `${failed} item(s) failed to stage`;
+}
+
 export default DEPLOYMENT_CONFIG;
