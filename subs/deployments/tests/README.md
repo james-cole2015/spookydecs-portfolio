@@ -16,7 +16,7 @@ The run uses a sentinel deployment (`DEP-HAL-2030` / `DEP-CHR-2030`) and **delet
 with that id first**. If someone is using 2030 as a test deployment, pass `--year 2029` (any year in
 2023..2030) so the run uses its own sentinel instead.
 
-Exit `0` = passing. Also needs AWS CLI credentials (two operations have no REST route).
+Exit `0` = passing. Also needs AWS CLI credentials (item/tote restore has no REST route). The sentinel is deleted through `DELETE /deployments/{id}` (admin token required; no DynamoDB fallback, #551).
 
 **Browser E2E (#554)** — the first Playwright suite in the fleet. Drives the same flow
 through an actual browser instead of the raw API:
