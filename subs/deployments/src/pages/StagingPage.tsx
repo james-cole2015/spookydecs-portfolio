@@ -1,9 +1,21 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Button, Card, CardBody, Chip } from '@heroui/react';
-import { Breadcrumbs, ConfirmDialog, EmptyState, ErrorState, LoadingState, PageHeader, useToast } from '@spookydecs/ui';
+import {
+  Breadcrumbs,
+  ConfirmDialog,
+  EmptyState,
+  ErrorState,
+  FilterBar,
+  LoadingState,
+  PageHeader,
+  useToast,
+  type Filters,
+} from '@spookydecs/ui';
 import { getDeployment, getStagingTotes, stageItems, stageTote } from '../api/deploymentsApi';
-import type { Deployment } from '../config/deploymentsConfig';
+import { LockedFlowNotice } from '../components/LockedFlowNotice';
+import { isFlowOpen, lockReason } from '../lib/deploymentLock';
+import { getStageFailureMessage, type Deployment } from '../config/deploymentsConfig';
 
 interface Tote {
   id: string;
@@ -31,10 +43,12 @@ function PropCard({
   item,
   isStaged,
   onStage,
+  stageDisabled,
 }: {
   item: NonPackableItem;
   isStaged: boolean;
   onStage?: () => void;
+  stageDisabled?: boolean;
 }) {
   return (
     <Card className={isStaged ? 'opacity-90' : ''} data-testid={`item-card-${item.id}`}>
@@ -65,7 +79,7 @@ function PropCard({
               ✓ Staged
             </Chip>
           ) : (
-            <Button size="sm" color="primary" onPress={onStage}>
+            <Button size="sm" color="primary" onPress={onStage} isDisabled={stageDisabled}>
               Stage Item
             </Button>
           )}
@@ -80,10 +94,12 @@ function ToteCard({
   tote,
   isStaged,
   onStage,
+  stageDisabled,
 }: {
   tote: Tote;
   isStaged: boolean;
   onStage?: () => void;
+  stageDisabled?: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
   const itemCount = tote.contents_count || 0;
@@ -116,7 +132,7 @@ function ToteCard({
               ✓ Staged
             </Chip>
           ) : (
-            <Button size="sm" color="primary" onPress={onStage}>
+            <Button size="sm" color="primary" onPress={onStage} isDisabled={stageDisabled}>
               Stage Tote
             </Button>
           )}
@@ -165,6 +181,9 @@ export default function StagingPage() {
   const [stagedTotes, setStagedTotes] = useState<Tote[]>([]);
   const [nonPackable, setNonPackable] = useState<NonPackableItem[]>([]);
   const [stagedNonPackable, setStagedNonPackable] = useState<NonPackableItem[]>([]);
+  const [looseReady, setLooseReady] = useState<NonPackableItem[]>([]);
+  const [stagedLooseReady, setStagedLooseReady] = useState<NonPackableItem[]>([]);
+  const [readyFilters, setReadyFilters] = useState<Filters>({ search: '', season: 'All' });
   const [confirmTote, setConfirmTote] = useState<Tote | null>(null);
   const [confirmItem, setConfirmItem] = useState<NonPackableItem | null>(null);
   const [staging, setStaging] = useState(false);
@@ -180,11 +199,13 @@ export default function StagingPage() {
           getStagingTotes(deploymentId),
         ]);
         if (cancelled) return;
-        setDeployment(deploymentRes.data);
+        setDeployment(deploymentRes.data?.metadata || deploymentRes.data);
         setTotes(totesRes.data.totes || []);
         setStagedTotes(totesRes.data.staged_totes || []);
         setNonPackable(totesRes.data.non_packable_items || []);
         setStagedNonPackable(totesRes.data.staged_non_packable || []);
+        setLooseReady(totesRes.data.loose_ready_items || []);
+        setStagedLooseReady(totesRes.data.staged_loose_ready || []);
       } catch (e: any) {
         if (!cancelled) setError(e?.message || 'Failed to load staging area');
       } finally {
@@ -220,12 +241,20 @@ export default function StagingPage() {
     const item = confirmItem;
     setStaging(true);
     try {
-      await stageItems(deploymentId, [item.id]);
+      const res = await stageItems(deploymentId, [item.id]);
+      // POST /stage returns 200 even when the item failed (#776) — branch on the counts.
+      const failure = getStageFailureMessage(res);
+      if (failure) throw new Error(failure);
       // Move the item from available → staged. No status stamp (#470) — staged-ness for
-      // L&O items is the STAGING record's existence, not item.status; array membership
-      // here already reflects that.
-      setNonPackable((prev) => prev.filter((i) => i.id !== item.id));
-      setStagedNonPackable((prev) => [...prev, item]);
+      // loose items (L&O and Ready, #776) is the STAGING record's existence, not item.status;
+      // array membership here already reflects that.
+      if (looseReady.some((i) => i.id === item.id)) {
+        setLooseReady((prev) => prev.filter((i) => i.id !== item.id));
+        setStagedLooseReady((prev) => [...prev, item]);
+      } else {
+        setNonPackable((prev) => prev.filter((i) => i.id !== item.id));
+        setStagedNonPackable((prev) => [...prev, item]);
+      }
       setConfirmItem(null);
     } catch (e: any) {
       console.error('[Staging] Stage item failed:', e);
@@ -238,6 +267,20 @@ export default function StagingPage() {
   if (loading) return <LoadingState label="Loading staging area…" />;
   if (error) return <ErrorState message={error} onRetry={() => navigate(`/builder/${deploymentId}`)} />;
 
+  if (deployment?.status === 'archived') {
+    return <LockedFlowNotice deploymentId={deploymentId} status="archived" flow="staging" />;
+  }
+  // Staging is open only in SETUP (server A1 `stage`); outside it the stage buttons are disabled.
+  const stageClosed = !isFlowOpen(deployment?.status, 'staging');
+
+  const readySeasons = ['All', ...Array.from(new Set(looseReady.map((i) => i.season).filter(Boolean) as string[])).sort()];
+  const readyQuery = (readyFilters.search || '').trim().toLowerCase();
+  const filteredReady = looseReady.filter((i) => {
+    if (readyFilters.season && readyFilters.season !== 'All' && i.season !== readyFilters.season) return false;
+    if (!readyQuery) return true;
+    return [i.id, i.short_name, i.location, i.class_type].some((v) => (v || '').toLowerCase().includes(readyQuery));
+  });
+  const stagedCount = stagedTotes.length + stagedNonPackable.length + stagedLooseReady.length;
   const seasonLabel = `${deployment?.season || ''} ${deployment?.year || ''}`.trim();
 
   return (
@@ -253,6 +296,11 @@ export default function StagingPage() {
         title="Staging Area"
         subtitle="Stage totes for deployment, or review what's already been staged."
       />
+      {stageClosed && (
+        <Chip color="warning" variant="flat" className="mb-4" data-testid="staging-closed-notice">
+          {lockReason(deployment?.status, 'staging')}
+        </Chip>
+      )}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <div className="flex flex-col gap-6">
@@ -268,7 +316,7 @@ export default function StagingPage() {
             ) : (
               <div className="flex flex-col gap-3">
                 {totes.map((tote) => (
-                  <ToteCard key={tote.id} tote={tote} isStaged={false} onStage={() => setConfirmTote(tote)} />
+                  <ToteCard key={tote.id} tote={tote} isStaged={false} onStage={() => setConfirmTote(tote)} stageDisabled={stageClosed} />
                 ))}
               </div>
             )}
@@ -286,7 +334,38 @@ export default function StagingPage() {
             ) : (
               <div className="flex flex-col gap-3">
                 {nonPackable.map((item) => (
-                  <PropCard key={item.id} item={item} isStaged={false} onStage={() => setConfirmItem(item)} />
+                  <PropCard key={item.id} item={item} isStaged={false} onStage={() => setConfirmItem(item)} stageDisabled={stageClosed} />
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div data-testid="ready-items-section">
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="text-lg font-semibold text-foreground">Ready items (not packed)</h2>
+              <span className="text-sm text-default-500">
+                {looseReady.length} item{looseReady.length !== 1 ? 's' : ''}
+              </span>
+            </div>
+            {looseReady.length > 0 && (
+              <FilterBar
+                filters={readyFilters}
+                show={['season']}
+                options={{ season: readySeasons }}
+                onChange={setReadyFilters}
+                searchPlaceholder="Search by name, ID, location…"
+                resultCount={filteredReady.length}
+                resultNoun="item"
+              />
+            )}
+            {looseReady.length === 0 ? (
+              <EmptyState icon="📋" title="No loose Ready items available to stage." />
+            ) : filteredReady.length === 0 ? (
+              <EmptyState icon="🔍" title="No Ready items match your filters." />
+            ) : (
+              <div className="flex flex-col gap-3">
+                {filteredReady.map((item) => (
+                  <PropCard key={item.id} item={item} isStaged={false} onStage={() => setConfirmItem(item)} stageDisabled={stageClosed} />
                 ))}
               </div>
             )}
@@ -297,11 +376,10 @@ export default function StagingPage() {
           <div className="mb-3 flex items-center justify-between">
             <h2 className="text-lg font-semibold text-foreground">Already Staged</h2>
             <span className="text-sm text-default-500">
-              {stagedTotes.length + stagedNonPackable.length} item
-              {stagedTotes.length + stagedNonPackable.length !== 1 ? 's' : ''}
+              {stagedCount} item{stagedCount !== 1 ? 's' : ''}
             </span>
           </div>
-          {stagedTotes.length === 0 && stagedNonPackable.length === 0 ? (
+          {stagedCount === 0 ? (
             <EmptyState icon="✅" title="Nothing has been staged yet." />
           ) : (
             <div className="flex flex-col gap-3">
@@ -309,6 +387,9 @@ export default function StagingPage() {
                 <ToteCard key={tote.id} tote={tote} isStaged />
               ))}
               {stagedNonPackable.map((item) => (
+                <PropCard key={item.id} item={item} isStaged />
+              ))}
+              {stagedLooseReady.map((item) => (
                 <PropCard key={item.id} item={item} isStaged />
               ))}
             </div>
@@ -332,7 +413,7 @@ export default function StagingPage() {
       <ConfirmDialog
         isOpen={!!confirmItem}
         title={`Stage "${confirmItem?.short_name || confirmItem?.id || ''}"?`}
-        body="This will mark this Large & Oversized item as Staged, making it available to place or connect in the deployment."
+        body="This will stage this item, making it available to place or connect in the deployment. Its status changes when you declare it."
         confirmLabel="Stage Item"
         confirmTestId="staging-confirm-item"
         isLoading={staging}

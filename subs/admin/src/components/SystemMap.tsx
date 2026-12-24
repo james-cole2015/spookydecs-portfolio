@@ -6,45 +6,60 @@
  */
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Button, Card, CardBody, CardFooter, CardHeader, Chip } from '@heroui/react';
-import { Typography, isDemoEnv } from '@spookydecs/ui';
-import { Camera, ClipboardCheck, PlugZap, Search, type LucideIcon } from 'lucide-react';
-import { calculateSystemHealth, fetchSubStats, getSubdomainUrls } from '../api/adminApi';
+import { Chip } from '@heroui/react';
+import { isDemoEnv } from '@spookydecs/ui';
+import {
+  ArrowUpRight,
+  Boxes,
+  Camera,
+  ClipboardCheck,
+  Coins,
+  Container,
+  Hammer,
+  Image as ImageIcon,
+  Images,
+  Lightbulb,
+  ListChecks,
+  PlugZap,
+  ScrollText,
+  Search,
+  ShieldCheck,
+  Truck,
+  Wrench,
+  type LucideIcon,
+} from 'lucide-react';
+import { ToolRow } from './ToolRow';
+import { fetchSubStats, getSubdomainUrls } from '../api/adminApi';
 import {
   SUBDOMAINS,
+  SUBDOMAIN_GROUPS,
+  SYSTEM_MAP_ORDER,
   type SubStats,
   type Subdomain,
   type SubdomainUrls,
-  type SystemHealth,
 } from '../config/adminConfig';
+import { liveMeta, type LiveMeta } from '../lib/liveMeta';
+import type { DashboardStats } from '../hooks/useDashboardStats';
 import { overallStatus } from '../config/validationRegistry';
 
-export function SystemMap() {
+export function SystemMap({ dash }: { dash: DashboardStats }) {
   const navigate = useNavigate();
   const [urls, setUrls] = useState<SubdomainUrls | null>(null);
-  const [, setHealth] = useState<SystemHealth>({});
   const [stats, setStats] = useState<Record<string, SubStats>>({});
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
-        const [healthData, urlData] = await Promise.all([calculateSystemHealth(), getSubdomainUrls()]);
+        const urlData = await getSubdomainUrls();
         if (cancelled) return;
-        setHealth(healthData);
         setUrls(urlData);
 
-        // Fan out to /stats/{key} for every tile that declares a statsKey.
-        const withStats = SUBDOMAINS.filter((s) => s.statsKey);
-        const results = await Promise.all(
-          withStats.map(async (s) => [s.statsKey as string, await fetchSubStats(s.statsKey as string)] as const),
-        );
+        // Items is the only tile fed by /stats/{key}; the other live statuses come
+        // from the shared useDashboardStats hook so nothing double-fires (#731).
+        const items = await fetchSubStats('items');
         if (cancelled) return;
-        const next: Record<string, SubStats> = {};
-        for (const [key, data] of results) {
-          if (data) next[key] = data;
-        }
-        setStats(next);
+        setStats(items ? { items } : {});
       } catch (err) {
         console.error('Failed to load system data:', err);
       }
@@ -56,35 +71,141 @@ export function SystemMap() {
 
   const tools = SUBDOMAINS.filter((s) => s.kind === 'tool' && !(s.id === 'validation' && isDemoEnv()));
   const subs = SUBDOMAINS.filter((s) => s.kind === 'sub');
+  const rank = (id: string) => SYSTEM_MAP_ORDER.indexOf(id);
 
   return (
     <>
-      <section className="mt-6">
-        <Typography type="h4" className="mb-4">
-          Tools
-        </Typography>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <section>
+        <SectionLabel title="Tools" aside="Run inside this app" />
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
           {tools.map((tool) => (
-            <ToolCard key={tool.id} tool={tool} onNavigate={navigate} />
-          ))}
-        </div>
-      </section>
-      <section className="mt-8">
-        <Typography type="h4" className="mb-4">
-          System Map
-        </Typography>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {subs.map((sub) => (
-            <SystemCard
-              key={sub.id}
-              sub={sub}
-              url={sub.urlKey ? urls?.[sub.urlKey] || '' : ''}
-              stats={sub.statsKey ? stats[sub.statsKey] : undefined}
+            <ToolRow
+              key={tool.id}
+              Icon={TOOL_ICONS[tool.id] ?? PlugZap}
+              title={tool.title}
+              description={tool.description}
+              onPress={() => navigate(tool.internalRoute as string)}
+              status={tool.id === 'validation' ? <ValidationStatus /> : undefined}
             />
           ))}
         </div>
       </section>
+      <section>
+        <SectionLabel title="System map" aside="Opens each subdomain" />
+        <div className="flex flex-col gap-3.5">
+          {SUBDOMAIN_GROUPS.map((group) => {
+            const members = subs.filter((s) => s.group === group.id).sort((x, y) => rank(x.id) - rank(y.id));
+            if (members.length === 0) return null;
+            return (
+              <div key={group.id} className="grid grid-cols-1 items-start gap-1.5 sm:grid-cols-[110px_minmax(0,1fr)] sm:gap-3">
+                <h3 className="text-tiny font-medium text-default-500 sm:pt-3">{group.label}</h3>
+                <div className="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(200px,100%),1fr))] gap-2.5">
+                  {members.map((sub) => {
+                    const url = sub.urlKey ? urls?.[sub.urlKey] || '' : '';
+                    const meta = liveMeta(sub.statsKey, {
+                      items: stats.items,
+                      inspector: dash.inspector.state === 'ok' ? dash.inspector.data : null,
+                      workbench: dash.workbench.state === 'ok' ? dash.workbench.data : null,
+                      maintenance: dash.maintenance.state === 'ok' ? dash.maintenance.data : null,
+                    });
+                    return (
+                      <SubCard
+                        key={sub.id}
+                        Icon={SUB_ICONS[sub.id] ?? Boxes}
+                        title={sub.title}
+                        description={sub.shortDescription ?? sub.description}
+                        href={url || undefined}
+                        disabled={sub.placeholder || !url}
+                        status={meta ?? undefined}
+                      />
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
     </>
+  );
+}
+
+/** Small uppercase section label with a right-aligned aside (mockup `.r-h`). */
+function SectionLabel({ title, aside }: { title: string; aside: string }) {
+  return (
+    <div className="mb-3 flex items-baseline justify-between">
+      <h2 className="text-small font-semibold uppercase tracking-wider text-default-500">{title}</h2>
+      <span className="text-tiny text-default-500">{aside}</span>
+    </div>
+  );
+}
+
+/**
+ * Compact System Map card: icon tile + title + optional status slot + arrow, short
+ * description beneath. Links out to the sub (hostname as the native tooltip); an
+ * inactive card (no URL / placeholder) is dimmed and not a link. Status slot is
+ * left empty unless data exists (live status, #731).
+ */
+function SubCard({
+  Icon,
+  title,
+  description,
+  href,
+  disabled,
+  status,
+}: {
+  Icon: LucideIcon;
+  title: string;
+  description: string;
+  href?: string;
+  disabled?: boolean;
+  status?: LiveMeta;
+}) {
+  const inactive = disabled || !href;
+  const host = (() => {
+    try {
+      return href ? new URL(href).hostname : undefined;
+    } catch {
+      return undefined;
+    }
+  })();
+  const cls =
+    'group flex min-w-0 flex-col gap-1 rounded-large border border-divider bg-content1 px-3.5 py-3 ' +
+    (inactive ? 'opacity-60' : 'transition-colors hover:border-default-300');
+  const body = (
+    <>
+      <div className="flex items-center gap-2">
+        <span
+          className={`grid h-[26px] w-[26px] flex-none place-items-center rounded-[7px] border border-divider text-default-600 ${
+            inactive ? '' : 'group-hover:border-primary group-hover:text-primary'
+          }`}
+        >
+          <Icon size={16} aria-hidden="true" />
+        </span>
+        <h4 className="whitespace-nowrap text-small font-semibold text-foreground">{title}</h4>
+        <span className="flex-1" />
+        {status && (
+          <span className="inline-flex items-center gap-[5px] whitespace-nowrap text-[11px] tabular-nums text-default-600">
+            {status.tone && (
+              <span
+                aria-hidden="true"
+                className={`h-2 w-2 flex-none rounded-full ${status.tone === 'danger' ? 'bg-danger' : 'bg-warning'}`}
+              />
+            )}
+            {status.label}
+          </span>
+        )}
+        {!inactive && <ArrowUpRight size={14} className="flex-none text-default-300" aria-hidden="true" />}
+      </div>
+      <p className="line-clamp-2 pl-[34px] text-tiny text-default-500">{description}</p>
+    </>
+  );
+  return inactive ? (
+    <div className={cls}>{body}</div>
+  ) : (
+    <a href={href} target="_blank" rel="noopener noreferrer" title={host} className={cls}>
+      {body}
+    </a>
   );
 }
 
@@ -95,26 +216,20 @@ const TOOL_ICONS: Record<string, LucideIcon> = {
   'add-outlet': PlugZap,
 };
 
-function ToolCard({ tool, onNavigate }: { tool: Subdomain; onNavigate: (route: string) => void }) {
-  const Icon = TOOL_ICONS[tool.id] ?? PlugZap;
-  return (
-    <Card
-      isPressable
-      onPress={() => onNavigate(tool.internalRoute as string)}
-      shadow="none"
-      className="border-l-4 border-default-300 bg-content2"
-    >
-      <CardBody className="flex flex-row items-center gap-3 py-3">
-        <Icon size={20} className="shrink-0 text-secondary" aria-hidden />
-        <div className="min-w-0 text-left">
-          <p className="text-small font-semibold text-foreground">{tool.title}</p>
-          <p className="line-clamp-2 text-tiny text-default-500">{tool.description}</p>
-        </div>
-        {tool.id === 'validation' && <ValidationStatus />}
-      </CardBody>
-    </Card>
-  );
-}
+const SUB_ICONS: Record<string, LucideIcon> = {
+  ideas: Lightbulb,
+  workbench: Hammer,
+  maintenance: Wrench,
+  items: Boxes,
+  storage: Container,
+  images: ImageIcon,
+  deployments: Truck,
+  gallery: Images,
+  finance: Coins,
+  audit: ScrollText,
+  inspector: ShieldCheck,
+  tracker: ListChecks,
+};
 
 /** Pass/fail roll-up for the Run Validation tool. Status chip color follows §5 (success/warning). */
 function ValidationStatus() {
@@ -124,51 +239,10 @@ function ValidationStatus() {
       size="sm"
       variant="flat"
       color={passing === total ? 'success' : 'warning'}
-      className="ml-auto shrink-0"
+      className="shrink-0"
       title={`Last run ${latest}`}
     >
       {passing}/{total} passing
     </Chip>
-  );
-}
-
-function SystemCard({ sub, url, stats }: { sub: Subdomain; url: string; stats?: SubStats }) {
-  const isPlaceholder = sub.placeholder || !url;
-
-  // h-full + the grid's default stretch makes every card in a row equal height;
-  // CardBody grows and the CardFooter button pins to the bottom regardless of how
-  // long the description runs.
-  return (
-    <Card shadow="md" className={`h-full bg-content1 ${isPlaceholder ? 'opacity-60' : ''}`}>
-      <CardHeader>
-        <h3 className="text-medium font-semibold text-foreground">{sub.title}</h3>
-      </CardHeader>
-      <CardBody className="grow gap-3">
-        <p className="text-small text-default-500">{sub.description}</p>
-        {stats && stats.total_items !== undefined && (
-          <p className="text-small text-default-600">{stats.total_items} total items</p>
-        )}
-      </CardBody>
-      <CardFooter>
-        {isPlaceholder ? (
-          <Button variant="flat" size="sm" fullWidth isDisabled>
-            Coming Soon
-          </Button>
-        ) : (
-          <Button
-            as="a"
-            href={url}
-            target="_blank"
-            rel="noopener noreferrer"
-            color="secondary"
-            variant="flat"
-            size="sm"
-            fullWidth
-          >
-            View {sub.title} →
-          </Button>
-        )}
-      </CardFooter>
-    </Card>
   );
 }

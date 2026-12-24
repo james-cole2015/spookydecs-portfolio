@@ -12,31 +12,51 @@ import {
   type ReactFlowInstance,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { Autocomplete, AutocompleteItem, AutocompleteSection, Chip, Tab, Tabs } from '@heroui/react';
-import { Breadcrumbs, ConfirmDialog, EmptyState, ErrorState, LoadingState, PageHeader, useAuth, useToast } from '@spookydecs/ui';
+import {
+  Autocomplete,
+  AutocompleteItem,
+  AutocompleteSection,
+  Card,
+  CardBody,
+  CardHeader,
+  Chip,
+  Link as HeroLink,
+  Listbox,
+  ListboxItem,
+  ListboxSection,
+  Tab,
+  Tabs,
+} from '@heroui/react';
+import { Breadcrumbs, ConfirmDialog, EmptyState, ErrorState, LoadingState, PageHeader, StatusChip, useAuth, useToast } from '@spookydecs/ui';
 import {
   createConnection,
   createPlacement,
+  getItemsAdminUrl,
   getStagingTotes,
+  moveConnection,
   removeConnection,
   searchItems,
   updateConnection,
   updatePlacement,
 } from '../api/deploymentsApi';
-import { DEPLOYMENT_CONFIG } from '../config/deploymentsConfig';
+import { DEPLOYMENT_CONFIG, GAP_KIND_COLORS, GAP_KIND_LABELS } from '../config/deploymentsConfig';
 import { EDITABLE_STATUSES, loadGraph, type LoadedGraph, type RenderMode } from '../lib/loadGraph';
 import type { GraphItem } from '../lib/graphDerivation';
 import { deriveGraph, type GraphInput, type GraphNodeData, type GraphEdgeData } from '../lib/graphDerivation';
 import { layoutGraph } from '../lib/graphLayout';
 import {
-  connectionPoweringLight,
+  computeGaps,
   decorateNodes,
+  effectiveIlluminates,
   filterToZone,
   freeFemalePorts,
+  isLight,
   itemsInUse,
+  placementOf,
   targetPortFor,
   zoneSummary,
 } from '../lib/graphPorts';
+import { MAX_ILLUMINATES } from '../lib/illuminates';
 import HubNode from '../components/graph/HubNode';
 import LoadNode from '../components/graph/LoadNode';
 import BranchNode from '../components/graph/BranchNode';
@@ -44,7 +64,7 @@ import CordNode from '../components/graph/CordNode';
 import LightNode from '../components/graph/LightNode';
 import PlaceholderNode from '../components/graph/PlaceholderNode';
 import GraphLegend from '../components/graph/GraphLegend';
-import DetailPanel, { type GraphSelection, type RemoveRequest } from '../components/graph/DetailPanel';
+import DetailPanel, { type GraphSelection, type RemoveRequest, type WireActions } from '../components/graph/DetailPanel';
 import AssistantPanel from '../components/assistant/AssistantPanel';
 import ProposalReview from '../components/assistant/ProposalReview';
 import { useAddItemPhoto } from '../lib/useAddItemPhoto';
@@ -64,16 +84,22 @@ const nodeTypes = {
 // Edge color via HeroUI CSS vars (design.md F5 — no hardcoded hex).
 const POWERED_STROKE = 'hsl(var(--heroui-warning))';
 const UNPOWERED_STROKE = 'hsl(var(--heroui-default-300))';
+const ILLUMINATES_STROKE = 'hsl(var(--heroui-primary))';
 
-function styleEdges(edges: Edge<GraphEdgeData>[]): Edge<GraphEdgeData>[] {
-  return edges.map((e) => ({
-    ...e,
-    type: 'smoothstep',
-    style: e.data?.powered
+/** Declare mode dims the power wiring (it belongs to the Wire pass); illuminates is a dotted primary edge. */
+function styleEdges(edges: Edge<GraphEdgeData>[], dimPower: boolean): Edge<GraphEdgeData>[] {
+  return edges.map((e) => {
+    if (e.data?.kind === 'illuminates') {
+      return { ...e, type: 'smoothstep', style: { stroke: ILLUMINATES_STROKE, strokeWidth: 2, strokeDasharray: '2 5' } };
+    }
+    const style = e.data?.powered
       ? { stroke: POWERED_STROKE, strokeWidth: 2 }
-      : { stroke: UNPOWERED_STROKE, strokeWidth: 2, strokeDasharray: '6 4' },
-  }));
+      : { stroke: UNPOWERED_STROKE, strokeWidth: 2, strokeDasharray: '6 4' };
+    return { ...e, type: 'smoothstep', style: dimPower ? { ...style, opacity: 0.4 } : style };
+  });
 }
+
+type Mode = 'declare' | 'wire';
 
 // Lurch (the deployments assistant) is open by default for builders on desktop widths. An explicit
 // open/close is remembered per browser; storage may be unavailable, so every access is guarded.
@@ -104,10 +130,6 @@ function useIsDesktop(): boolean {
   }, []);
   return wide;
 }
-
-// A spotlight lights at most three decorations. Mirrors MAX_ILLUMINATES in the server's
-// connection_limits.py (write routes + Lurch validator, #642) — change them together.
-const MAX_ILLUMINATES = 3;
 
 // Node positions are a per-viewer layout preference, so they live in localStorage (not DDB).
 type Positions = Record<string, { x: number; y: number }>;
@@ -202,6 +224,29 @@ export default function DeploymentSchematic({ embedded = false }: { embedded?: b
   }, [id]);
 
   const editable = !!loaded && loaded.mode === 'live' && EDITABLE_STATUSES.includes(loaded.status || '');
+  // Declare | Wire (#695): a UX toggle, not a lifecycle status. Default Declare; kept only in ?mode=.
+  // Read-only views (completed / archived / snapshot) have neither mode.
+  const mode: Mode = editable && params.get('mode') === 'wire' ? 'wire' : 'declare';
+  const wireMode = editable && mode === 'wire';
+  const setMode = useCallback(
+    (next: Mode) => {
+      setSelection(null);
+      setParams(
+        (prev) => {
+          const p = new URLSearchParams(prev);
+          if (next === 'wire') p.set('mode', 'wire');
+          else p.delete('mode');
+          return p;
+        },
+        { replace: true },
+      );
+    },
+    [setParams],
+  );
+  const [itemsAdminUrl, setItemsAdminUrl] = useState('');
+  useEffect(() => {
+    getItemsAdminUrl().then(setItemsAdminUrl).catch(() => {});
+  }, []);
 
   // One graph per zone (#638). Read-only views (completed / archived) also get an "All" option.
   const zoneCodes = useMemo(() => {
@@ -279,12 +324,20 @@ export default function DeploymentSchematic({ embedded = false }: { embedded?: b
   const { nodes, edges, nodeLabels } = useMemo(() => {
     if (!loaded) return { nodes: [] as Node<GraphNodeData>[], edges: [] as Edge<GraphEdgeData>[], nodeLabels: {} as Record<string, string> };
     const derived = deriveGraph(graphInput!);
-    let laidOutNodes = decorateNodes(layoutGraph(derived.nodes, derived.edges), graphInput!, editable);
-    let styledEdges = styleEdges(derived.edges);
+    let laidOutNodes = decorateNodes(layoutGraph(derived.nodes, derived.edges), graphInput!, editable, wireMode);
+    // Declare mode: cords, plugs and outlets are never declared — they exist only in the wire pass, so draw them dashed.
+    if (editable && !wireMode) {
+      laidOutNodes = laidOutNodes.map((n) =>
+        n.data.kind === 'cord' || n.data.kind === 'branch' || n.data.kind === 'hub'
+          ? { ...n, style: { ...n.style, outline: '1px dashed hsl(var(--heroui-default-300))', outlineOffset: 6, borderRadius: 12 } }
+          : n,
+      );
+    }
+    let styledEdges = styleEdges(derived.edges, editable && !wireMode);
     if (overlay) ({ nodes: laidOutNodes, edges: styledEdges } = styleGhosts(laidOutNodes, styledEdges, overlay));
     const labels = Object.fromEntries(laidOutNodes.map((n) => [n.id, n.data.label]));
     return { nodes: laidOutNodes, edges: styledEdges, nodeLabels: labels };
-  }, [graphInput, overlay, loaded, editable]);
+  }, [graphInput, overlay, loaded, editable, wireMode]);
 
   const refresh = useCallback(async () => {
     if (!id) return;
@@ -310,8 +363,8 @@ export default function DeploymentSchematic({ embedded = false }: { embedded?: b
     setApplying(true);
     setApplyResults({});
     try {
-      const lookup = (connectionId: string) =>
-        loaded?.input.connections.find((c) => c.connection_id === connectionId)?.illuminates || [];
+      // Send the effective (placement ∪ legacy connection) list so the replace write keeps what is already lit.
+      const lookup = (lightId: string) => (loaded ? effectiveIlluminates(lightId, loaded.input) : []);
       const results = await applyProposal({
         api: { createPlacement, createConnection, updateConnection, removeConnection, updatePlacement },
         deploymentId: id,
@@ -335,6 +388,41 @@ export default function DeploymentSchematic({ embedded = false }: { embedded?: b
     setApplyResults({});
   }
 
+  // Replace a light's illuminates list on its placement (C6, #695). `next` is the full effective list
+  // (placement ∪ legacy), so the server's replace keeps everything the builder did not remove.
+  const setIlluminates = useCallback(
+    async (lightId: string, next: string[], successMessage?: string) => {
+      if (!id || !effectiveInput) return;
+      try {
+        const placement = placementOf(lightId, effectiveInput);
+        if (!placement?.placement_id) throw new Error('Declare that light in this zone before recording what it illuminates');
+        const deduped = Array.from(new Set(next));
+        if (deduped.length > MAX_ILLUMINATES) throw new Error(`A spotlight can illuminate at most ${MAX_ILLUMINATES} decorations`);
+        await updatePlacement(id, placement.placement_id, { illuminates: deduped });
+        if (successMessage) toast.showSuccess(successMessage);
+        await refresh();
+      } catch (err: any) {
+        toast.showError(err?.message || 'Failed to update illuminates');
+      }
+    },
+    [id, effectiveInput, refresh, toast],
+  );
+
+  // Re-parent a connection (C9 move mode). A 409 not_staged from a stale pick shows through the toast.
+  const onMove = useCallback(
+    async (connectionId: string, fromItemId: string, fromPort: string) => {
+      if (!id) return;
+      try {
+        await moveConnection(id, connectionId, { from_item_id: fromItemId, from_port: fromPort });
+        toast.showSuccess('Connection moved');
+        await refresh();
+      } catch (err: any) {
+        toast.showError(err?.message || 'Failed to move the connection');
+      }
+    },
+    [id, refresh, toast],
+  );
+
   // Drag port -> port. Ports are auto-assigned: first free Female_N on the source,
   // Male_1 / Power_Inlet on the target. This is the only path that writes a CONNECTION- record.
   const onConnect = useCallback(
@@ -343,12 +431,8 @@ export default function DeploymentSchematic({ embedded = false }: { embedded?: b
       const input = effectiveInput!;
       try {
         if (c.sourceHandle === 'illum-s') {
-          const powering = connectionPoweringLight(c.source, input);
-          if (!powering?.connection_id) throw new Error('That light has no power connection to attach illumination to');
-          const next = Array.from(new Set([...(powering.illuminates || []), c.target]));
-          if (next.length > MAX_ILLUMINATES) throw new Error(`A spotlight can illuminate at most ${MAX_ILLUMINATES} decorations`);
-          await updateConnection(id, powering.connection_id, { illuminates: next });
-          toast.showSuccess('Illuminates added');
+          await setIlluminates(c.source, [...effectiveIlluminates(c.source, input), c.target], 'Illuminates added');
+          return;
         } else {
           const fromPort = freeFemalePorts(c.source, input)[0];
           const toPort = targetPortFor(input.items[c.target]);
@@ -359,7 +443,6 @@ export default function DeploymentSchematic({ embedded = false }: { embedded?: b
             from_port: fromPort,
             to_item_id: c.target,
             to_port: toPort,
-            illuminates: [],
             notes: '',
           });
           toast.showSuccess('Connection created');
@@ -369,7 +452,7 @@ export default function DeploymentSchematic({ embedded = false }: { embedded?: b
         toast.showError(err?.message || 'Failed to connect');
       }
     },
-    [id, loaded, effectiveInput, zone, refresh, toast],
+    [id, loaded, effectiveInput, zone, refresh, toast, setIlluminates],
   );
 
   const isValidConnection = useCallback((c: Connection | Edge) => {
@@ -427,7 +510,9 @@ export default function DeploymentSchematic({ embedded = false }: { embedded?: b
       const res = await getStagingTotes(id);
       const fromTotes = (res?.data?.staged_totes || []).flatMap((t: any) => t.contents_details || []);
       const loose = res?.data?.staged_non_packable || [];
-      const all: GraphItem[] = [...fromTotes, ...loose].filter(
+      // #776 C3: staged loose Ready items (no tote) are declarable too.
+      const looseReady = res?.data?.staged_loose_ready || [];
+      const all: GraphItem[] = [...fromTotes, ...loose, ...looseReady].filter(
         (i: any) => i.class !== 'Accessory' && i.class_type !== 'Receptacle',
       );
       setStagedOptions(all);
@@ -489,13 +574,23 @@ export default function DeploymentSchematic({ embedded = false }: { embedded?: b
         await loadStaged();
         return;
       }
-      const conn = loaded?.input.connections.find((c) => c.connection_id === removeTarget.connectionId);
-      if (!conn?.connection_id) throw new Error('Connection not found');
-      if (removeTarget.kind === 'illuminates') {
-        await updateConnection(id, conn.connection_id, {
-          illuminates: (conn.illuminates || []).filter((x) => x !== removeTarget.litId),
-        });
+      if (removeTarget.kind === 'illuminates' && loaded) {
+        // Replace the light's list on its placement with the effective list minus the one prop. The
+        // server's replace also trims legacy connection entries, so legacy-only targets disappear too.
+        const lightId = removeTarget.lightId!;
+        const placement = placementOf(lightId, loaded.input);
+        const next = effectiveIlluminates(lightId, loaded.input).filter((x) => x !== removeTarget.litId);
+        if (placement?.placement_id) {
+          await updatePlacement(id, placement.placement_id, { illuminates: next });
+        } else {
+          // A light that was only ever wired (no declaration): the deprecated connection mode is the only path.
+          const legacy = loaded.input.connections.find((c) => c.to_item_id === lightId && (c.illuminates || []).includes(removeTarget.litId!));
+          if (!legacy?.connection_id) throw new Error('Illuminates record not found');
+          await updateConnection(id, legacy.connection_id, { illuminates: (legacy.illuminates || []).filter((x) => x !== removeTarget.litId) });
+        }
       } else {
+        const conn = loaded?.input.connections.find((c) => c.connection_id === removeTarget.connectionId);
+        if (!conn?.connection_id) throw new Error('Connection not found');
         await removeConnection(id, conn.connection_id);
       }
       setRemoveTarget(null);
@@ -506,6 +601,85 @@ export default function DeploymentSchematic({ embedded = false }: { embedded?: b
     } finally {
       setRemoving(false);
     }
+  }
+
+  // ---- Wire mode (#695): gap list + the DetailPanel's illuminates / move actions --------------------
+  const gaps = useMemo(
+    () => (wireMode && effectiveInput && zone !== 'ALL' ? computeGaps(effectiveInput) : null),
+    [wireMode, effectiveInput, zone],
+  );
+  const illuminatesOf = useCallback(
+    (lightId: string) => (effectiveInput ? effectiveIlluminates(lightId, effectiveInput) : []),
+    [effectiveInput],
+  );
+  const litBy = useCallback(
+    (itemId: string) => {
+      if (!effectiveInput) return [];
+      return Array.from(
+        new Set(
+          effectiveInput.placements
+            .filter((p) => (p.placement_type ?? 'deployment') === 'deployment' && isLight(effectiveInput.items[p.item_id]))
+            .map((p) => p.item_id),
+        ),
+      ).filter((lightId) => effectiveIlluminates(lightId, effectiveInput).includes(itemId));
+    },
+    [effectiveInput],
+  );
+  const wireActions = useMemo<WireActions | undefined>(() => {
+    if (!wireMode || !effectiveInput || zone === 'ALL') return undefined;
+    const input = effectiveInput;
+    const nameOf = (itemId: string) => input.items[itemId]?.short_name || nodeLabels[itemId] || itemId;
+    return {
+      illuminateOptions: (lightId) => {
+        const lit = new Set(effectiveIlluminates(lightId, input));
+        return input.placements
+          .filter(
+            (p) =>
+              (p.placement_type ?? 'deployment') === 'deployment' &&
+              p.item_id !== lightId &&
+              input.items[p.item_id]?.class === 'Decoration' &&
+              !lit.has(p.item_id),
+          )
+          .map((p) => ({ id: p.item_id, label: nameOf(p.item_id) }));
+      },
+      moveSources: (connectionId) => {
+        const conn = input.connections.find((c) => c.connection_id === connectionId);
+        if (!conn) return [];
+        // Never offer the connection's own target or anything downstream of it (a self-connection / loop).
+        const downstream = new Set<string>([conn.to_item_id]);
+        const queue = [conn.to_item_id];
+        while (queue.length) {
+          const cur = queue.pop()!;
+          input.connections
+            .filter((c) => (c.connection_type ?? 'deployment') === 'deployment' && c.from_item_id === cur)
+            .forEach((c) => !downstream.has(c.to_item_id) && (downstream.add(c.to_item_id), queue.push(c.to_item_id)));
+        }
+        const candidates = new Set<string>([
+          ...Object.values(input.zones).flatMap((z) => z.receptacle_ids),
+          ...input.placements.filter((p) => (p.placement_type ?? 'deployment') === 'deployment').map((p) => p.item_id),
+          ...input.connections.flatMap((c) => [c.from_item_id, c.to_item_id]),
+          ...(input.pending || []),
+        ]);
+        return Array.from(candidates)
+          .filter((cid) => !downstream.has(cid) && input.items[cid]?.status !== 'Retired')
+          .map((cid) => {
+            const free = freeFemalePorts(cid, input);
+            // The connection's own port frees up when it moves within the same source.
+            const ports = cid === conn.from_item_id ? [...free, conn.from_port || ''].filter(Boolean).sort() : free;
+            const hub = Object.values(input.zones).some((z) => z.receptacle_ids.includes(cid));
+            return { id: cid, label: hub ? nodeLabels[cid] || cid : nameOf(cid), ports };
+          })
+          .filter((c) => c.ports.length > 0);
+      },
+      onMove,
+      onSetIlluminates: (lightId, next) => setIlluminates(lightId, next),
+    };
+  }, [wireMode, effectiveInput, zone, nodeLabels, onMove, setIlluminates]);
+
+  function selectGapNode(itemId: string) {
+    const node = nodes.find((n) => n.id === itemId);
+    if (node) setSelection({ type: 'node', node });
+    rf?.fitView({ nodes: [{ id: itemId }], duration: 300, maxZoom: 1.1, padding: 0.6 });
   }
 
   if (!id) return null;
@@ -523,6 +697,20 @@ export default function DeploymentSchematic({ embedded = false }: { embedded?: b
           />
           <PageHeader title={id} subtitle={loaded ? undefined : 'Power-topology schematic'} />
         </>
+      )}
+      {editable && (
+        <Tabs
+          aria-label="Mode"
+          size="sm"
+          variant="bordered"
+          color="primary"
+          className="mb-3"
+          selectedKey={mode}
+          onSelectionChange={(k) => setMode(String(k) as Mode)}
+        >
+          <Tab key="declare" title="Declare" data-testid="graph-mode-declare" />
+          <Tab key="wire" title="Wire" data-testid="graph-mode-wire" />
+        </Tabs>
       )}
       {loaded && zoneTabs.length > 0 && (
         <Tabs
@@ -553,9 +741,9 @@ export default function DeploymentSchematic({ embedded = false }: { embedded?: b
                     <Chip size="sm" variant="flat">
                       {z.items}
                     </Chip>
-                    {z.unwired > 0 && (
+                    {wireMode && z.toWire > 0 && (
                       <Chip size="sm" variant="flat" color="warning">
-                        {z.unwired} unwired
+                        {z.toWire} to wire
                       </Chip>
                     )}
                   </span>
@@ -568,10 +756,9 @@ export default function DeploymentSchematic({ embedded = false }: { embedded?: b
       )}
       {editable && (
         <p className="mb-3 text-sm text-default-500">
-          Drag from an outlet or cord&apos;s bottom handle to a declared item&apos;s top handle to connect them.
-          Drag from a light&apos;s right handle to a prop&apos;s left handle to mark what it illuminates.
-          Select a line to inspect or remove it. Drag any item to arrange the canvas. Each zone is its own graph. Unwired
-          items sit in the bottom row. Use Add to set up a staged item in this zone, or to bring in a cord or plug.
+          {wireMode
+            ? 'Wire pass: drag from an outlet or cord\u2019s bottom handle to a declared item\u2019s top handle to connect them, and from a light\u2019s right handle to a prop\u2019s left handle to mark what it illuminates. Select an item to move a connection or assign decorations. The gap list shows what is left; it never blocks completing. Cords, plugs and adapters are added here and never declared.'
+            : 'Declare: use Add to set up staged items in this zone and attach photos. Wiring and illumination happen in the Wire pass once everything is set up. Select an item to inspect it.'}
         </p>
       )}
       {editable && (
@@ -593,14 +780,23 @@ export default function DeploymentSchematic({ embedded = false }: { embedded?: b
               </AutocompleteItem>
             ))}
           </AutocompleteSection>
-          <AutocompleteSection title="Cords, plugs and adapters">
-            {availableAccessories.map((a) => (
+          <AutocompleteSection title="Cords, plugs and adapters (wire pass)">
+            {(wireMode ? availableAccessories : []).map((a) => (
               <AutocompleteItem key={a.id} textValue={`${a.short_name || a.id} ${a.id}`}>
                 {a.short_name || a.id} <span className="text-xs text-default-400">{a.class_type}</span>
               </AutocompleteItem>
             ))}
           </AutocompleteSection>
         </Autocomplete>
+      )}
+      {wireMode && itemsAdminUrl && (
+        <p className="mb-3 text-sm text-default-500">
+          Missing an item?{' '}
+          <HeroLink href={`${itemsAdminUrl}/create`} isExternal size="sm" data-testid="graph-create-item">
+            Create it in Items
+          </HeroLink>
+          , then stage it from the offered prompt.
+        </p>
       )}
 
       <div className="flex flex-col-reverse gap-4 lg:flex-row" data-testid="graph-workspace">
@@ -653,12 +849,72 @@ export default function DeploymentSchematic({ embedded = false }: { embedded?: b
             </div>
           </div>
 
+          {gaps && (
+            <Card className="mt-4" shadow="none" data-testid="graph-gap-list">
+              <CardHeader className="flex items-center justify-between gap-2 border-b border-default-200">
+                <h3 className="text-sm font-semibold text-foreground">Gap list</h3>
+                <Chip size="sm" variant="flat" color={gaps.notWired.length + gaps.notAssigned.length ? 'warning' : 'success'}>
+                  {gaps.notWired.length + gaps.notAssigned.length} to wire
+                </Chip>
+              </CardHeader>
+              <CardBody>
+                {gaps.notWired.length + gaps.notAssigned.length === 0 ? (
+                  <EmptyState icon="✅" title="Nothing left to wire" message="Every powered item has a path to an outlet and every spotlight lights something." />
+                ) : (
+                  <Listbox
+                    aria-label="Wire-pass gaps"
+                    onAction={(key) => selectGapNode(String(key).split(':').slice(1).join(':'))}
+                    emptyContent={null}
+                  >
+                    {[
+                      ...(gaps.notWired.length
+                        ? [
+                            <ListboxSection key="not-wired" title="Not yet wired" showDivider={gaps.notAssigned.length > 0}>
+                              {gaps.notWired.map((itemId) => (
+                                <ListboxItem
+                                  key={`not-wired:${itemId}`}
+                                  textValue={nodeLabels[itemId] || itemId}
+                                  endContent={<StatusChip value="not-wired" colorMap={GAP_KIND_COLORS} label={GAP_KIND_LABELS['not-wired']} />}
+                                  data-testid={`gap-not-wired-${itemId}`}
+                                >
+                                  {nodeLabels[itemId] || itemId}
+                                </ListboxItem>
+                              ))}
+                            </ListboxSection>,
+                          ]
+                        : []),
+                      ...(gaps.notAssigned.length
+                        ? [
+                            <ListboxSection key="not-assigned" title="Not yet assigned">
+                              {gaps.notAssigned.map((itemId) => (
+                                <ListboxItem
+                                  key={`not-assigned:${itemId}`}
+                                  textValue={nodeLabels[itemId] || itemId}
+                                  endContent={<StatusChip value="not-assigned" colorMap={GAP_KIND_COLORS} label={GAP_KIND_LABELS['not-assigned']} />}
+                                  data-testid={`gap-not-assigned-${itemId}`}
+                                >
+                                  {nodeLabels[itemId] || itemId}
+                                </ListboxItem>
+                              ))}
+                            </ListboxSection>,
+                          ]
+                        : []),
+                    ]}
+                  </Listbox>
+                )}
+              </CardBody>
+            </Card>
+          )}
+
           <div className="mt-4" data-testid="graph-detail-panel">
             <DetailPanel
               selection={selection}
               connections={effectiveInput!.connections}
               placements={effectiveInput!.placements}
               nodeLabels={nodeLabels}
+              illuminatesOf={illuminatesOf}
+              litBy={litBy}
+              wire={wireActions}
               onRemove={editable ? (req) => setRemoveTarget(req) : undefined}
               onAddPhoto={editable ? addPhoto : undefined}
             />

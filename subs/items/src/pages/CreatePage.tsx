@@ -4,7 +4,10 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { Button, Card, CardBody, Divider } from '@heroui/react';
-import { Breadcrumbs, PageHeader, Typography, useToast, useAuth } from '@spookydecs/ui';
+import {
+  Breadcrumbs, PageHeader, Typography, useToast, useAuth,
+  DeploymentIntakePrompt, type DeploymentIntakeItem,
+} from '@spookydecs/ui';
 import { CLASS_HIERARCHY, TYPE_ICONS, getClassIcon, PACK_MODES } from '../config/itemsConfig';
 import { BasicFields, ClassSpecificFields, VendorFields, StorageFields } from '../components/ItemFormFields';
 import { type ItemFormValues, DEFAULT_VALUES } from '../components/ItemFormSchema';
@@ -20,6 +23,8 @@ export default function CreatePage() {
   const { hasMinRole } = useAuth();
   const [step, setStep] = useState<Step>(1);
   const [saving, setSaving] = useState(false);
+  // #694: items just created, offered to a live deployment before leaving the page.
+  const [intakeItems, setIntakeItems] = useState<DeploymentIntakeItem[] | null>(null);
   const stepRefs = useRef<Partial<Record<Step, HTMLDivElement | null>>>({});
 
   const { register, watch, setValue, handleSubmit, getValues, formState: { errors } } = useForm<ItemFormValues>({
@@ -70,9 +75,22 @@ export default function CreatePage() {
       // createItem resolves the { preview, confirmation } wrapper — there is no top-level
       // `id` on it, so navigating to `/${item.id}` landed on `/undefined` → "item not found"
       // (#446). Route back to the items list on success instead; the new record shows there.
-      await createItem(payload);
+      const created: any = await createItem(payload);
       toast.showSuccess('Item created!');
-      navigate('/items');
+      // #694: offer a live deployment. The prompt only stages unit-less (Large & Oversized)
+      // items; tote/single-packed items get a link-out. It renders nothing (and calls onDone)
+      // when no deployment is active, so the no-deployment path is unchanged.
+      const id: string | undefined = created?.confirmation?.id ?? created?.preview?.id ?? created?.id;
+      if (id) {
+        setIntakeItems([{
+          id,
+          name: data.short_name,
+          season: data.season,
+          packed: data.pack_mode !== 'oversized' || !!data.storage_tote_id,
+        }]);
+      } else {
+        navigate('/items');
+      }
     } catch (e: any) {
       toast.showError(e?.message ?? 'Failed to create item.');
     } finally {
@@ -206,6 +224,10 @@ export default function CreatePage() {
           </Card>
         )}
       </form>
+
+      {intakeItems && (
+        <DeploymentIntakePrompt items={intakeItems} onDone={() => navigate('/items')} />
+      )}
     </div>
   );
 }

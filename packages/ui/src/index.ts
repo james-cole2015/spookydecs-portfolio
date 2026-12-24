@@ -95,4 +95,20 @@ export { SectionNav } from './components/SectionNav';
 export type { SectionNavItem } from './components/SectionNav';
 export { WhereLine } from './components/WhereLine';
 export type { WhereLineProps, WhereTone } from './components/WhereLine';
+export { useActiveDeployments, ACTIVE_DEPLOYMENT_STATUSES } from './hooks/useActiveDeployments';
+export type { UseActiveDeployments } from './hooks/useActiveDeployments';
+export { DeploymentIntakePrompt } from './components/DeploymentIntakePrompt';
+export type {
+  DeploymentIntakePromptProps,
+  DeploymentIntakeItem,
+  DeploymentIntakeResult,
+  DeploymentIntakeStatus,
+} from './components/DeploymentIntakePrompt';
+export {
+  filterActiveDeployments,
+  interpretStageResponse,
+  deploymentsStagingUrl,
+  resolveDeploymentsOrigin,
+} from './lib/deploymentIntake';
+export type { IntakeDeployment, StageFailure, StageOutcome, StageResponseData } from './lib/deploymentIntake';
 export { spookyHeroUI } from './theme';

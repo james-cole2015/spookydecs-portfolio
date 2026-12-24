@@ -10,9 +10,9 @@
  *   ... --year 2029   use a different sentinel year (default 2030) so a run never touches an
  *                     existing DEP-{HAL|CHR}-2030 someone is using as a test deployment
  *
- * Zero dependencies — Node 18+ (native fetch). Requires the AWS CLI for two gaps the
- * REST API does not cover: reading/restoring tote status (storage table) and deleting
- * the sentinel deployment (no DELETE route exists — see README §7).
+ * Zero dependencies — Node 18+ (native fetch). Requires the AWS CLI for the gaps the
+ * REST API does not cover: reading/restoring item and tote state. The sentinel deployment is
+ * deleted through DELETE /deployments/{id} — the API is the only cleanup path (#551).
  */
 import { spawnSync } from 'node:child_process';
 
@@ -364,32 +364,14 @@ async function restoreAll() {
 // ---------------------------------------------------------------------------
 
 /**
- * The API has no DELETE /deployments/{id} route on any stage (the handler implements
- * it, but the API Gateway method was never created — README §7). Try the API first so
- * this self-heals if the route is ever added, then fall back to deleting the records
- * straight out of DynamoDB.
+ * The API DELETE is the only cleanup path (#551). 200/204 = deleted, 404 = already gone;
+ * anything else is logged and reported as a failed cleanup (no DynamoDB fallback).
  */
 async function deleteSentinel() {
   const res = await api('DELETE', `/deployments/${DEPLOYMENT_ID}`);
   if (res.status === 200 || res.status === 204 || res.status === 404) return true;
-
-  try {
-    const rows = ddb(['query', '--table-name', `sd_deployments_records_${ARGS.stage}`,
-      '--key-condition-expression', 'deployment_id = :d',
-      '--expression-attribute-values', JSON.stringify({ ':d': { S: DEPLOYMENT_ID } })]);
-    for (const row of rows.Items || []) {
-      ddb(['delete-item', '--table-name', `sd_deployments_records_${ARGS.stage}`,
-        '--key', JSON.stringify({
-          deployment_id: { S: DEPLOYMENT_ID },
-          deployment_item_id: { S: row.deployment_item_id.S },
-        })]);
-    }
-    console.log(`${C.dim}        (API DELETE unavailable — removed ${(rows.Items || []).length} row(s) via DynamoDB)${C.reset}`);
-    return true;
-  } catch (err) {
-    console.log(`${C.red}        DDB fallback failed: ${err.message}${C.reset}`);
-    return false;
-  }
+  console.log(`${C.red}        DELETE /deployments/${DEPLOYMENT_ID} → HTTP ${res.status} ${JSON.stringify(res.body)}${C.reset}`);
+  return false;
 }
 
 async function cleanup() {
@@ -533,7 +515,11 @@ async function main() {
         try { st = await itemStatus(id); } catch { rejected.add(id); continue; }
         if (!['Packed', 'Staged'].includes(st)) { rejected.add(id); continue; }
         const detail = await api('GET', `/items/${id}`);
-        const port = targetPort(detail.data ?? detail.body);
+        const rec = detail.data ?? detail.body;
+        // #695: Accessories (cords/plugs) can never be declared and advance on wiring — the pool
+        // draw is for declarable Lights/Decorations only; Accessories have their own phase (13.8).
+        if (rec?.class === 'Accessory') { rejected.add(id); continue; }
+        const port = targetPort(rec);
         if (!port) { rejected.add(id); continue; }
         consumedFromPool.add(id);
         return { id, port };
@@ -669,13 +655,13 @@ async function main() {
 
       // #470: item.status never carries 'Staged' for tote-resident items — the
       // STAGING-{tote_id} record's item_ids list is the sole staged signal, and
-      // selected items stay 'Packed' until create_connection/create_placement
-      // advances them to 'PreDeployment'.
+      // selected items stay 'Packed' until create_placement (declare) advances them to
+      // 'PreDeployment' (#695 C7; wiring only advances an Accessory).
       const stagedIds = stagedItemIds(tote.id);
       assert(stagedIds !== null, `STAGING-${tote.id} record was not written`);
       for (const id of selected) {
         assert(stagedIds.includes(id), `${id} missing from STAGING-${tote.id}.item_ids`);
-        assertEq(await itemStatus(id), 'Packed', `staged tote content ${id} stays Packed until connected`);
+        assertEq(await itemStatus(id), 'Packed', `staged tote content ${id} stays Packed until declared`);
       }
       // Unselected contents must be left alone — partial staging must not over-reach.
       const unselected = contents.filter((id) => !selected.includes(id));
@@ -772,7 +758,8 @@ async function main() {
       assert(res.data.session_id === undefined, 'connection record still carries a session_id — sessions should be gone');
       S.connectionId = res.data.connection_id;
       S.connectionItemId = S.declared.id;
-      assertEq(await itemStatus(S.declared.id), 'PreDeployment', `connected item ${S.declared.id} status`);
+      // #695 C7: wiring a non-Accessory leaves its status alone — it was advanced by the declare (phase 7).
+      assertEq(await itemStatus(S.declared.id), 'PreDeployment', `connected item ${S.declared.id} stays PreDeployment (declared in phase 7)`);
     }, { critical: true });
 
     // ── 9.5 ──────────────────────────────────────────────────────────────────
@@ -874,14 +861,39 @@ async function main() {
       assert(/zone/i.test(JSON.stringify(res.body)), `rejected for the wrong reason: ${JSON.stringify(res.body)?.slice(0, 160)}`);
     });
 
+    // ── 11.4 ─────────────────────────────────────────────────────────────────
+    await phase(11.4, 'Staged guard (#626) — placing an unstaged Decoration is rejected 409 not_staged', async () => {
+      const pool = [...(staging.non_packable_items || []), ...(staging.loose_ready_items || [])]
+        .filter((x) => x.id !== looseItem?.id && (x.class ?? x.item_class ?? 'Decoration') === 'Decoration');
+      let target = null;
+      for (const c of pool) {
+        if (stagedItemIds(c.id) === null) { target = c; break; }
+      }
+      if (!target) throw new FixtureMissing(`no unstaged ${ARGS.season} Decoration to test the staged guard (#626)`);
+      await remember(target.id);
+      const before = await itemStatus(target.id);
+      const res = await api('POST', `/deployments/${DEPLOYMENT_ID}/placements`, {
+        zone_code: S.connZone, item_id: target.id, notes: 'pre-season gate — staged guard',
+      });
+      assertStatus(res, 409, 'POST /placements for an unstaged Decoration');
+      assertEq(res.body?.details?.reason, 'not_staged', '409 details.reason');
+      assertEq(await itemStatus(target.id), before, `unstaged item ${target.id} status unchanged`);
+      const graph = await fetchGraph();
+      assert(!(graph.placements || []).some((p) => p.item_id === target.id),
+        `a PLACEMENT was written for unstaged ${target.id}`);
+    });
+
     // ── 12 ───────────────────────────────────────────────────────────────────
-    await phase(12, 'Sessions retired — the session routes no longer exist', async () => {
-      // The API Gateway resources are still deployed (deletion deferred to a cleanup issue),
-      // so this proves the handler no longer serves them.
-      const open = await api('POST', `/deployments/${DEPLOYMENT_ID}/sessions`, { zone_code: S.connZone });
-      assertStatus(open, 404, 'POST /sessions');
-      const active = await api('GET', `/deployments/${DEPLOYMENT_ID}/sessions/active`);
-      assertStatus(active, 404, 'GET /sessions/active');
+    await phase(12, 'Sessions retired — the session routes are gone from API Gateway', async () => {
+      // The API Gateway resources are deleted (#640): the gateway answers 403/404 itself,
+      // never with a handler envelope.
+      const gone = (res, what) => {
+        assert(res.status === 403 || res.status === 404, `${what}: expected 403/404, got ${res.status}`);
+        assert(!(res.body && typeof res.body === 'object' && 'success' in res.body), `${what}: handler envelope returned`);
+      };
+      gone(await api('POST', `/deployments/${DEPLOYMENT_ID}/sessions`, { zone_code: S.connZone }), 'POST /sessions');
+      gone(await api('GET', `/deployments/${DEPLOYMENT_ID}/sessions/active`), 'GET /sessions/active');
+      gone(await api('GET', `/deployments/${DEPLOYMENT_ID}/connections`), 'GET /connections (collection)');
     });
 
     // Removal fixture (12.1-12.5, #552) — a second connection, soft-removed, then hard-deleted.
@@ -904,6 +916,9 @@ async function main() {
     const removalConn = await phase(12.2, 'Removal fixture — create second connection', async () => {
       if (!removalFixture) throw new FixtureMissing('no removal fixture (see 12.1)');
       const { fromPort, to2 } = removalFixture;
+      // #695 C7: this fixture is wired but NOT declared (a declaration would keep it in the zone set
+      // after the connection is removed, breaking phase 13), so wiring must leave its status alone.
+      const before = await itemStatus(to2.id);
       const res = await api('POST', `/deployments/${DEPLOYMENT_ID}/connections`, {
         zone_code: S.connZone,
         from_item_id: S.connFromItemId,
@@ -913,7 +928,7 @@ async function main() {
         notes: 'pre-season gate — removal fixture (#552)',
       });
       assert(res.status === 200 || res.status === 201, `POST /connections (removal fixture): ${res.status} ${JSON.stringify(res.body)?.slice(0, 160)}`);
-      assertEq(await itemStatus(to2.id), 'PreDeployment', `removal-candidate ${to2.id} status`);
+      assertEq(await itemStatus(to2.id), before, `removal-candidate ${to2.id} status unchanged by wiring (#695 C7)`);
       return { connectionId: res.data.connection_id, toItemId: to2.id };
     });
 
@@ -1065,6 +1080,257 @@ async function main() {
       assert(after.has(item.id), `resume item ${item.id} absent from the FY set`);
     }, { critical: true });
 
+    // ── 13.5 (#776) ──────────────────────────────────────────────────────────
+    await phase(13.5, 'Loose Ready staging (#776) — stage, split, packed rejected, placement advances', async () => {
+      const before = await api('GET', `/deployments/${DEPLOYMENT_ID}/stage`);
+      assertStatus(before, 200, 'GET /stage');
+      const ready = before.data.loose_ready_items || [];
+      if (ready.length < 2) {
+        throw new FixtureMissing(`need 2 loose Ready packable items for ${ARGS.season} (found ${ready.length}) — #776 leg unverified`);
+      }
+      const [a, b] = ready;
+      for (const it of [a, b]) {
+        await remember(it.id);
+        assertEq(await itemStatus(it.id), 'Ready', `${it.id} starts Ready`);
+      }
+      const res = await api('POST', `/deployments/${DEPLOYMENT_ID}/stage`, { item_ids: [a.id, b.id] });
+      assertStatus(res, 200, 'POST /stage {item_ids} (loose Ready)');
+      const after = await api('GET', `/deployments/${DEPLOYMENT_ID}/stage`);
+      const staged = (after.data.staged_loose_ready || []).map((x) => x.id);
+      for (const it of [a, b]) {
+        assert(staged.includes(it.id), `${it.id} missing from staged_loose_ready`);
+        assertEq(await itemStatus(it.id), 'Ready', `${it.id} stays Ready after staging`);
+      }
+      // A Packed (tote-resident) id is rejected per-item, not as an HTTP error.
+      const packedId = stagedPool[0];
+      assert(packedId, 'no Packed pool item for the rejection check');
+      const bad = await api('POST', `/deployments/${DEPLOYMENT_ID}/stage`, { item_ids: [packedId] });
+      assertStatus(bad, 200, 'POST /stage with a packed id');
+      assertEq(bad.data.items_failed_count, 1, 'items_failed_count for a packed id');
+      // Placement is the single writer of the PreDeployment flip.
+      const pl = await api('POST', `/deployments/${DEPLOYMENT_ID}/placements`, {
+        zone_code: S.connZone, item_id: a.id, notes: 'pre-season gate — loose Ready (#776)',
+      });
+      assert(pl.status === 200 || pl.status === 201, `POST /placements (loose Ready): ${pl.status} ${JSON.stringify(pl.body)?.slice(0, 160)}`);
+      assertEq(await itemStatus(a.id), 'PreDeployment', `placed loose Ready ${a.id} status`);
+      S.looseUnused = b.id; // staged, never placed: resolved not_deployed at Complete (phase 14)
+    });
+
+    // ── 13.6–13.95 (#695) declare-first ──────────────────────────────────────
+    // A light and a decoration are declared with NO connection; illuminates lives on the light's
+    // PLACEMENT; connecting leaves a non-accessory's status alone but advances an Accessory; the
+    // connection can be moved. All of it runs before Complete (phase 14) and every touched item is
+    // remember()ed first so cleanup restores it. Placement records go with the sentinel delete.
+    const D = {}; // light, deco, zone, lightPid, decoPid, lightConnId, cord
+
+    /** Candidates of a class: idle loose items (staged on demand) then unconsumed tote-staged pool items. */
+    async function findFixtures(wantClass, { needPort = false, exclude = new Set() } = {}) {
+      const graph = await fetchGraph();
+      const placed = new Set((graph.placements || []).map((p) => p.item_id));
+      const st = await api('GET', `/deployments/${DEPLOYMENT_ID}/stage`);
+      assertStatus(st, 200, 'GET /stage');
+      const loose = [...(st.data.non_packable_items || []), ...(st.data.loose_ready_items || [])]
+        .filter((x) => x.class === wantClass).map((x) => ({ id: x.id, loose: true }));
+      const pool = stagedPool.filter((id) => !consumedFromPool.has(id)).map((id) => ({ id, loose: false }));
+      const out = [];
+      for (const c of [...loose, ...pool]) {
+        if (exclude.has(c.id) || placed.has(c.id) || c.id === S.looseUnused || c.id === S.placementItemId) continue;
+        const detail = await api('GET', `/items/${c.id}`);
+        const item = detail.data ?? detail.body;
+        if (!item || item.class !== wantClass) continue;
+        if (!['Ready', 'Packed', 'Staged', 'Stored', 'Active'].includes(item.status) && !c.loose) continue;
+        const port = targetPort(item);
+        if (needPort && !port) continue;
+        out.push({ ...c, item, port });
+      }
+      out.sort((a, b) => Number(!!b.port) - Number(!!a.port));
+      return out;
+    }
+
+    async function stageIfLoose(cand) {
+      await remember(cand.id);
+      if (cand.loose && stagedItemIds(cand.id) === null) {
+        const res = await api('POST', `/deployments/${DEPLOYMENT_ID}/stage`, { item_ids: [cand.id] });
+        assertStatus(res, 200, `POST /stage {item_ids:[${cand.id}]}`);
+        assertEq(res.data?.items_failed_count ?? 0, 0, `items_failed_count staging ${cand.id}`);
+      }
+      consumedFromPool.add(cand.id);
+    }
+
+    async function freeReceptaclePorts(zoneCode) {
+      const entry = receptacleEntry(await fetchPorts(zoneCode), zoneCode);
+      return entry ? { itemId: entry.item_id, ports: entry.available_ports || [] } : { itemId: null, ports: [] };
+    }
+
+    await phase(13.6, 'Declare-first (#695) — light + decoration declared with no connection → PreDeployment, listed', async () => {
+      const lights = await findFixtures('Light');
+      const decos = await findFixtures('Decoration', { exclude: new Set(lights.map((l) => l.id)) });
+      if (!lights.length || !decos.length) {
+        throw new FixtureMissing(`need a ${ARGS.season} Light and a Decoration (loose or tote-staged) not yet placed (found ${lights.length} light, ${decos.length} decoration) — #695 declare-first legs unverified`);
+      }
+      const light = lights[0];
+      const deco = decos.find((d) => d.id !== light.id);
+      if (!deco) throw new FixtureMissing('no second distinct Decoration for the #695 declare-first legs');
+      // Prefer the zone with the most free receptacle ports so later wiring legs have room.
+      let best = { zone: S.connZone, n: -1 };
+      for (const z of ['BY', 'SY', 'FY']) {
+        const n = (await freeReceptaclePorts(z)).ports.length;
+        if (n > best.n) best = { zone: z, n };
+      }
+      for (const c of [light, deco]) await stageIfLoose(c);
+      D.zone = best.zone;
+      for (const [key, c] of [['light', light], ['deco', deco]]) {
+        const res = await api('POST', `/deployments/${DEPLOYMENT_ID}/placements`, {
+          zone_code: D.zone, item_id: c.id, notes: 'pre-season gate — declare-first (#695)',
+        });
+        assert(res.status === 200 || res.status === 201, `POST /placements ${key}: ${res.status} ${JSON.stringify(res.body)?.slice(0, 160)}`);
+        D[key] = c;
+        D[`${key}Pid`] = res.data.placement_id;
+        assertEq(await itemStatus(c.id), 'PreDeployment', `declared ${key} ${c.id} status (no connection)`);
+      }
+      const g = await fetchGraph();
+      const placedIds = (g.placements || []).map((p) => p.item_id);
+      for (const c of [light, deco]) {
+        assert(placedIds.includes(c.id), `${c.id} declared but absent from graph placements (Items list)`);
+        assert(!(g.connections || []).some((x) => x.to_item_id === c.id), `${c.id} has a connection though none was made`);
+      }
+      const dep = await api('GET', `/deployments/${DEPLOYMENT_ID}`);
+      assertEq(dep.data.status ?? dep.data.metadata?.status, 'active_setup', 'deployment stays active_setup');
+    });
+
+    await phase(13.7, 'Illuminates (#695) — PATCH /placements/{light} sets the list on the placement; cap rejected', async () => {
+      if (!D.lightPid) throw new FixtureMissing('no declared light/decoration from 13.6');
+      const g0 = await fetchGraph();
+      const lightPl = (g0.placements || []).find((p) => p.placement_id === D.lightPid);
+      assert(lightPl, 'light placement missing from graph');
+      const effective = [...new Set([...(lightPl.illuminates || []), D.deco.id])]; // placement ∪ (legacy) list
+      const set = await api('PATCH', `/deployments/${DEPLOYMENT_ID}/placements/${D.lightPid}`, { illuminates: effective });
+      assertStatus(set, 200, 'PATCH /placements illuminates');
+      assertEq(JSON.stringify(set.data.illuminates), JSON.stringify(effective), 'illuminates echoed');
+      const g = await fetchGraph();
+      const after = (g.placements || []).find((p) => p.placement_id === D.lightPid);
+      assert(after?.illuminates?.includes(D.deco.id), 'graph.placements[].illuminates missing the decoration');
+      // Cap: 4 distinct targets is over the limit (the count check precedes target lookup).
+      const over = await api('PATCH', `/deployments/${DEPLOYMENT_ID}/placements/${D.lightPid}`, {
+        illuminates: [D.deco.id, 'CAP-X-1', 'CAP-X-2', 'CAP-X-3'],
+      });
+      assertStatus(over, 400, 'PATCH illuminates over the cap');
+      // A light cannot illuminate itself; a decoration placement is not a light.
+      const self = await api('PATCH', `/deployments/${DEPLOYMENT_ID}/placements/${D.lightPid}`, { illuminates: [D.light.id] });
+      assertStatus(self, 400, 'light illuminating itself');
+      const notLight = await api('PATCH', `/deployments/${DEPLOYMENT_ID}/placements/${D.decoPid}`, { illuminates: [D.light.id] });
+      assertStatus(notLight, 400, 'non-light placement illuminating');
+      const still = (await fetchGraph()).placements.find((p) => p.placement_id === D.lightPid);
+      assert(still?.illuminates?.includes(D.deco.id), 'rejected PATCHes must leave illuminates untouched');
+    });
+
+    await phase(13.8, 'Connect (#695) — wiring a light leaves status; self-connection 400; an Accessory advances; accessories never declared', async () => {
+      if (!D.lightPid) throw new FixtureMissing('no declared light from 13.6');
+      const rec = await freeReceptaclePorts(D.zone);
+      if (!D.light.port || rec.ports.length < 1) {
+        throw new FixtureMissing(`light ${D.light.id} has no power port or ${D.zone} receptacle has no free port — connect legs unverified`);
+      }
+      const self = await api('POST', `/deployments/${DEPLOYMENT_ID}/connections`, {
+        zone_code: D.zone, from_item_id: D.light.id, from_port: 'Female_1', to_item_id: D.light.id, to_port: D.light.port,
+      });
+      assertStatus(self, 400, 'self-connection');
+      assert(/itself/i.test(JSON.stringify(self.body)), `rejected for the wrong reason: ${JSON.stringify(self.body)?.slice(0, 160)}`);
+
+      const before = await itemStatus(D.light.id);
+      const res = await api('POST', `/deployments/${DEPLOYMENT_ID}/connections`, {
+        zone_code: D.zone, from_item_id: rec.itemId, from_port: rec.ports[0], to_item_id: D.light.id, to_port: D.light.port,
+        notes: 'pre-season gate — declare-first (#695)',
+      });
+      assert(res.status === 200 || res.status === 201, `POST /connections (light): ${res.status} ${JSON.stringify(res.body)?.slice(0, 160)}`);
+      D.lightConnId = res.data.connection_id;
+      D.lightConnFrom = { itemId: rec.itemId, port: rec.ports[0] };
+      assertEq(await itemStatus(D.light.id), before, 'connecting a Light leaves its status unchanged');
+      // illuminates survives wiring (it lives on the placement, not the connection).
+      const g = await fetchGraph();
+      assert((g.placements || []).find((p) => p.placement_id === D.lightPid)?.illuminates?.includes(D.deco.id),
+        'placement illuminates lost after wiring the light');
+
+      // Accessory (cord/plug): never declared, advances when wired.
+      const cords = (await findFixtures('Accessory', { needPort: true })).filter((c) => !['PreDeployment', 'Deployed', 'TearDown', 'Retired'].includes(c.item.status));
+      const rec2 = await freeReceptaclePorts(D.zone);
+      if (!cords.length || rec2.ports.length < 1) {
+        throw new FixtureMissing(`no unwired Accessory with a male end, or no second free ${D.zone} port — Accessory advance unverified (light legs passed)`);
+      }
+      const cord = cords[0];
+      await remember(cord.id);
+      consumedFromPool.add(cord.id);
+      const decl = await api('POST', `/deployments/${DEPLOYMENT_ID}/placements`, { zone_code: D.zone, item_id: cord.id });
+      assertStatus(decl, 400, 'declaring an Accessory');
+      const cres = await api('POST', `/deployments/${DEPLOYMENT_ID}/connections`, {
+        zone_code: D.zone, from_item_id: rec2.itemId, from_port: rec2.ports[0], to_item_id: cord.id, to_port: cord.port,
+        notes: 'pre-season gate — accessory advance (#695)',
+      });
+      assert(cres.status === 200 || cres.status === 201, `POST /connections (cord): ${cres.status} ${JSON.stringify(cres.body)?.slice(0, 160)}`);
+      assertEq(await itemStatus(cord.id), 'PreDeployment', `wired Accessory ${cord.id} advances`);
+      D.cord = cord;
+    });
+
+    await phase(13.9, 'Move (#695) — PATCH /connections/{cid} from_item_id: same source 200, unstaged 409 not_staged, self 400', async () => {
+      if (!D.lightConnId) throw new FixtureMissing('no light connection from 13.8');
+      const url = `/deployments/${DEPLOYMENT_ID}/connections/${D.lightConnId}`;
+      // 409: an unstaged non-accessory source (checked before validation, so port shape is irrelevant).
+      const unstaged = (await findFixtures('Decoration', { exclude: new Set([D.deco.id, D.light.id]) }))
+        .find((c) => stagedItemIds(c.id) === null);
+      if (!unstaged) throw new FixtureMissing(`no unstaged ${ARGS.season} Decoration to test move not_staged`);
+      const nope = await api('PATCH', url, { from_item_id: unstaged.id, from_port: 'Female_1' });
+      assertStatus(nope, 409, 'move to an unstaged non-accessory');
+      assertEq(nope.body?.details?.reason, 'not_staged', '409 details.reason');
+      // 400: moving onto its own target.
+      const self = await api('PATCH', url, { from_item_id: D.light.id, from_port: 'Female_1' });
+      assertStatus(self, 400, 'move source = own target');
+      // 200: re-parent onto a staged/exempt source — another free port on the zone receptacle.
+      const rec = await freeReceptaclePorts(D.zone);
+      if (!rec.ports.length) throw new FixtureMissing(`no free ${D.zone} receptacle port to move onto — the 200 leg is unverified (409/400 passed)`);
+      const moved = await api('PATCH', url, { from_item_id: rec.itemId, from_port: rec.ports[0] });
+      assertStatus(moved, 200, 'move to a free receptacle port');
+      assertEq(moved.data?.from_port, rec.ports[0], 'from_port after move');
+      const conn = (await fetchGraph()).connections.find((c) => c.connection_id === D.lightConnId);
+      assertEq(conn?.from_port, rec.ports[0], 'graph connection from_port after move');
+    });
+
+    await phase(13.95, 'Move to a staged non-receptacle source (#695) — 200, then back', async () => {
+      if (!D.lightConnId) throw new FixtureMissing('no light connection from 13.8');
+      // A staged item with female ends (e.g. a power strip / splitter) — Accessories are exempt, others must be staged.
+      const strips = [];
+      for (const id of stagedPool.filter((i) => !consumedFromPool.has(i))) {
+        const it = (await api('GET', `/items/${id}`)).data;
+        if (Number(it?.female_ends || 0) > 0 && it.class !== 'Light') strips.push({ id, it });
+      }
+      if (!strips.length) throw new FixtureMissing('no unconsumed staged item with female ends — staged-source move unverified');
+      const strip = strips[0];
+      await remember(strip.id);
+      consumedFromPool.add(strip.id);
+      const url = `/deployments/${DEPLOYMENT_ID}/connections/${D.lightConnId}`;
+      const res = await api('PATCH', url, { from_item_id: strip.id, from_port: 'Female_1' });
+      assertStatus(res, 200, 'move onto a staged source');
+      assertEq(res.data?.from_item_id, strip.id, 'from_item_id after move');
+      const rec = await freeReceptaclePorts(D.zone);
+      if (rec.ports.length) {
+        const back = await api('PATCH', url, { from_item_id: rec.itemId, from_port: rec.ports[0] });
+        assertStatus(back, 200, 'move back to the receptacle');
+      }
+    });
+
+    await phase(13.99, 'Removal pruning (#695) — removing a decoration declaration drops it from the light\'s illuminates', async () => {
+      if (!D.decoPid) throw new FixtureMissing('no declared decoration from 13.6');
+      const pre = (await fetchGraph()).placements.find((p) => p.placement_id === D.lightPid);
+      if (!pre?.illuminates?.includes(D.deco.id)) throw new FixtureMissing('light does not illuminate the decoration (13.7 did not run)');
+      const res = await api('PATCH', `/deployments/${DEPLOYMENT_ID}/placements/${D.decoPid}`, {
+        removal_reason: 'pre-season gate — pruning (#695)',
+      });
+      assertStatus(res, 200, 'PATCH /placements removal');
+      const g = await fetchGraph();
+      assert(!(g.placements || []).some((p) => p.placement_id === D.decoPid), 'removed placement still in the live graph');
+      const light = (g.placements || []).find((p) => p.placement_id === D.lightPid);
+      assert(light, 'light placement vanished');
+      assert(!(light.illuminates || []).includes(D.deco.id), `removed decoration ${D.deco.id} still in the light's illuminates`);
+    });
+
     // ── 14 ───────────────────────────────────────────────────────────────────
     const deployedIds = await phase(14, 'Complete — status completed, items Deployed', async () => {
       const preGraph = await fetchGraph();
@@ -1104,6 +1370,19 @@ async function main() {
       }
       return ids;
     }, { critical: true });
+
+    // ── 14.1 (#776 / #753) ───────────────────────────────────────────────────
+    await phase(14.1, 'Loose Ready after Complete (#776) — unused item back to Ready, STAGING kept; stage now locked (#753)', async () => {
+      if (!S.looseUnused) throw new FixtureMissing('no unused loose Ready item from phase 13.5');
+      const res = await api('GET', `/items/${S.looseUnused}`);
+      const item = res.data ?? res.body;
+      assertEq(item.status, 'Ready', `unused loose item ${S.looseUnused} status after Complete`);
+      assertEq(item.storage_data?.is_stored, false, 'is_stored after Complete');
+      assert(stagedItemIds(S.looseUnused) !== null, `STAGING-${S.looseUnused} record was removed by Complete`);
+      const locked = await api('POST', `/deployments/${DEPLOYMENT_ID}/stage`, { item_ids: [S.looseUnused] });
+      assertStatus(locked, 409, 'POST /stage on a completed deployment');
+      assertEq(locked.body?.details?.code, 'DEPLOYMENT_LOCKED', '409 details.code');
+    });
 
     // ── 15 ───────────────────────────────────────────────────────────────────
     await phase(15, 'Teardown ordering — start requires completed, complete requires no Deployed', async () => {

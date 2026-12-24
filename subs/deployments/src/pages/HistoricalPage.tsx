@@ -1,8 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Accordion, AccordionItem, Button, Card, CardBody, Chip } from '@heroui/react';
-import { Breadcrumbs, EmptyState, ErrorState, LoadingState, PageHeader } from '@spookydecs/ui';
+import { Pencil } from 'lucide-react';
+import { Breadcrumbs, EmptyState, ErrorState, LoadingState, PageHeader, useAuth } from '@spookydecs/ui';
 import { listHistoricalDeployments, getHistoricalDeployment } from '../api/deploymentsApi';
+import { AmendRecordModal } from '../components/AmendRecordModal';
+import { sortAmendments } from '../lib/amend';
+import { hasLegacySessions } from '../lib/legacyStats';
 import { deploymentSpan, formatYmd, spanLabel } from '../lib/deploymentDates';
 
 const CLASS_ICONS: Record<string, string> = {
@@ -80,10 +84,23 @@ function Breakdown({ title, data }: { title: string; data?: Record<string, numbe
   );
 }
 
-function HistoricalDetail({ data }: { data: any }) {
+function HistoricalDetail({ data, onAmended }: { data: any; onAmended: () => void }) {
   const navigate = useNavigate();
+  const auth = useAuth();
+  const isAdmin = auth.hasMinRole('admin');
+  const [amendOpen, setAmendOpen] = useState(false);
   const { metadata, zones } = data;
   const stats = metadata.statistics || {};
+  const legacy = hasLegacySessions(stats);
+  const setupDuration =
+    metadata.setup_started_at && metadata.setup_completed_at
+      ? Math.max(
+          0,
+          Math.round(
+            (new Date(metadata.setup_completed_at).getTime() - new Date(metadata.setup_started_at).getTime()) / 60000,
+          ),
+        )
+      : null;
   const dates = [
     { label: 'Start Date', value: formatYmd(metadata.start_date) },
     { label: 'Setup Started', value: formatDate(metadata.setup_started_at) },
@@ -103,6 +120,16 @@ function HistoricalDetail({ data }: { data: any }) {
           <Button variant="flat" onPress={() => navigate(`/builder/${metadata.deployment_id}/items`)} data-testid="historical-items-photos">
             Items &amp; Photos
           </Button>
+          {isAdmin && (
+            <Button
+              variant="bordered"
+              startContent={<Pencil size={14} />}
+              onPress={() => setAmendOpen(true)}
+              data-testid="historical-amend-open"
+            >
+              Amend record
+            </Button>
+          )}
           <Chip color="secondary" variant="flat">
             Archived
           </Chip>
@@ -111,8 +138,14 @@ function HistoricalDetail({ data }: { data: any }) {
 
       <div className="mb-4 grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatCard label="Total Items" value={stats.total_items ?? '—'} />
-        <StatCard label="Sessions" value={stats.total_sessions ?? '—'} />
-        <StatCard label="Setup Time" value={stats.total_setup_minutes != null ? formatMinutes(stats.total_setup_minutes) : '—'} />
+        {legacy ? (
+          <>
+            <StatCard label="Sessions (legacy)" value={stats.total_sessions} />
+            <StatCard label="Setup Time (legacy)" value={stats.total_setup_minutes != null ? formatMinutes(stats.total_setup_minutes) : '—'} />
+          </>
+        ) : (
+          <StatCard label="Setup Duration" value={setupDuration != null ? formatMinutes(setupDuration) : '—'} />
+        )}
         <StatCard label="Zones" value={stats.total_zones ?? 3} />
       </div>
 
@@ -163,7 +196,51 @@ function HistoricalDetail({ data }: { data: any }) {
           </AccordionItem>
         ))}
       </Accordion>
+
+      <AmendmentHistory amendments={metadata.amendments} />
+
+      {isAdmin && (
+        <AmendRecordModal
+          isOpen={amendOpen}
+          deploymentId={metadata.deployment_id}
+          season={metadata.season}
+          zones={zones}
+          graphZones={data.graph?.zones}
+          onClose={() => setAmendOpen(false)}
+          onDone={onAmended}
+        />
+      )}
     </div>
+  );
+}
+
+/** METADATA.amendments (A4): who recorded what after archive, and why. Hidden when empty. */
+function AmendmentHistory({ amendments }: { amendments?: any[] }) {
+  const list = sortAmendments(amendments);
+  if (list.length === 0) return null;
+  return (
+    <Card className="mt-4" data-testid="amendment-history">
+      <CardBody className="gap-3">
+        <h3 className="text-sm font-semibold text-foreground">Amendment history</h3>
+        {list.map((a, i) => (
+          <div key={`${a.record_id}-${i}`} className="flex flex-col gap-1 border-b border-default-100 pb-2 last:border-b-0 last:pb-0">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+              <span className="min-w-0 break-words">
+                <Chip size="sm" variant="flat" color="primary" className="mr-2">
+                  {a.kind === 'connection' ? 'Connection' : 'Placement'}
+                </Chip>
+                <span className="font-mono text-xs">{a.item_id}</span>
+                {a.zone_code ? ` in ${a.zone_code}` : ''}
+              </span>
+              <span className="text-xs text-default-500">
+                {formatDate(a.at) || '—'} · {a.by || 'unknown'}
+              </span>
+            </div>
+            {a.reason && <div className="break-words text-sm text-default-500">{a.reason}</div>}
+          </div>
+        ))}
+      </CardBody>
+    </Card>
   );
 }
 
@@ -227,6 +304,17 @@ export default function HistoricalPage() {
       cancelled = true;
     };
   }, []);
+
+  // Silent refresh after an amend: no LoadingState swap, so the modal's success screen stays mounted.
+  const refreshDetail = useCallback(async () => {
+    if (!id) return;
+    try {
+      const res = await getHistoricalDeployment(id);
+      setDetail(res.data);
+    } catch (err) {
+      console.error('[Historical] refresh failed:', err);
+    }
+  }, [id]);
 
   useEffect(() => {
     if (!id) {
@@ -297,7 +385,7 @@ export default function HistoricalPage() {
           ) : detailError ? (
             <ErrorState message={detailError} />
           ) : detail ? (
-            <HistoricalDetail data={detail} />
+            <HistoricalDetail data={detail} onAmended={refreshDetail} />
           ) : null}
         </main>
       </div>

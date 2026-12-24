@@ -8,6 +8,7 @@
  */
 import type { Node, Edge } from '@xyflow/react';
 import { OVERLOAD_AMPS_THRESHOLD } from '../config/deploymentsConfig';
+import { effectiveIlluminates } from './illuminates';
 
 // Leaf load class_types that carry power_data (backend: POWER_DATA_CLASS_TYPES
 // in lambdas-spookydecs/handlers/items/transforms.py). Cord/Plug are pass-through
@@ -44,7 +45,8 @@ export interface GraphConnection {
   photo_ids?: string[];
   connection_type?: 'deployment' | 'removal';
   zone_code?: string;
-  /** Item ids this connection's to_item (typically a spotlight) illuminates. */
+  /** LEGACY (pre-#695): item ids this connection's to_item illuminates. New data lives on the light's
+   *  placement; read the union through effectiveIlluminates() (graphPorts.ts), never this field alone. */
   illuminates?: string[];
   connected_at?: string;
 }
@@ -55,6 +57,8 @@ export interface GraphPlacement {
   zone_code: string;
   placement_type?: 'deployment' | 'removal';
   photo_ids?: string[];
+  /** C6 (#695): item ids this light illuminates. Only meaningful on a Light's placement. */
+  illuminates?: string[];
   placed_at?: string;
 }
 
@@ -93,7 +97,7 @@ export interface GraphNodeData extends Record<string, unknown> {
   canSource?: boolean;
   /** Has a male end / power inlet and no inbound connection yet — can be dragged TO. */
   canTarget?: boolean;
-  /** A light with an inbound connection — can drag an illuminates edge FROM. */
+  /** A declared light (Wire mode) — can drag an illuminates edge FROM. Wiring order is irrelevant (#695). */
   canIlluminate?: boolean;
   /** A declared item that can be lit — can be dragged TO by an illuminates edge. */
   canBeLit?: boolean;
@@ -105,6 +109,9 @@ export interface GraphEdgeData extends Record<string, unknown> {
   powered: boolean;
   label: string;
   connection?: GraphConnection;
+  /** Illuminates edges: the light and the lit item (the edge belongs to the light, not a connection). */
+  lightId?: string;
+  litId?: string;
 }
 
 function toNumber(value: unknown): number {
@@ -240,20 +247,31 @@ export function deriveGraph(input: GraphInput): { nodes: Node<GraphNodeData>[]; 
     });
   });
 
-  // Illuminates -> dashed annotation edges from the light (the connection's to_item)
-  // to each prop it lights. Unlit props simply stay unconnected. These are not power
-  // paths, so they are excluded from the amp rollup below.
-  activeConnections.forEach((conn) => {
-    (conn.illuminates || []).forEach((litId) => {
+  // Illuminates -> dashed annotation edges from each light to each prop it lights. The list is
+  // the dual-read union (#695 C6): the light's placement list plus any legacy connection list.
+  // These are not power paths, so they are excluded from the amp rollup below.
+  const litByLight = new Map<string, string[]>();
+  const lightIds = new Set<string>([
+    ...placements.filter((p) => (p.placement_type ?? 'deployment') === 'deployment').map((p) => p.item_id),
+    ...activeConnections.map((c) => c.to_item_id),
+  ]);
+  lightIds.forEach((lightId) => {
+    if (items[lightId]?.class !== 'Light') return;
+    const lit = effectiveIlluminates(lightId, input);
+    if (lit.length) litByLight.set(lightId, lit);
+  });
+  litByLight.forEach((lit, lightId) => {
+    ensureItemNode(lightId);
+    lit.forEach((litId) => {
       ensureItemNode(litId);
       edges.push({
-        id: `illum:${conn.connection_id || conn.to_item_id}:${litId}`,
-        source: conn.to_item_id,
+        id: `illum:${lightId}:${litId}`,
+        source: lightId,
         target: litId,
         sourceHandle: 'illum-s',
         targetHandle: 'illum-t',
         label: 'illuminates',
-        data: { kind: 'illuminates', powered: false, label: 'illuminates', connection: conn },
+        data: { kind: 'illuminates', powered: false, label: 'illuminates', lightId, litId },
       });
     });
   });
@@ -284,12 +302,10 @@ export function deriveGraph(input: GraphInput): { nodes: Node<GraphNodeData>[]; 
     return amps;
   };
 
-  // A light's illuminates list lives on the connection powering it.
+  // litCount comes from the same union the edges were drawn from.
   nodes.forEach((n) => {
     if (n.data.kind !== 'light') return;
-    n.data.litCount = activeConnections
-      .filter((c) => c.to_item_id === n.id)
-      .reduce((sum, c) => sum + (c.illuminates?.length || 0), 0);
+    n.data.litCount = litByLight.get(n.id)?.length || 0;
   });
 
   const round2 = (n: number) => Math.round(n * 100) / 100;

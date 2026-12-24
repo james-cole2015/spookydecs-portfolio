@@ -134,3 +134,19 @@ describe('getSeasonBucketForDate (#877)', () => {
     [new Date(2026, 11, 20), '2026 Christmas'],
   ])('%s -> %s', (d, expected) => expect(getSeasonBucketForDate(d)).toBe(expected));
 });
+
+describe('getStageFailureMessage (#776 C3: POST /stage is 200 even if all fail)', () => {
+  it('returns null when nothing failed', async () => {
+    const { getStageFailureMessage } = await import('../../src/config/deploymentsConfig');
+    expect(getStageFailureMessage({ data: { items_staged_count: 1, items_failed_count: 0 } })).toBeNull();
+  });
+  it('returns the first item error when items failed', async () => {
+    const { getStageFailureMessage } = await import('../../src/config/deploymentsConfig');
+    const res = { data: { items_failed_count: 1, items_failed: [{ item_id: 'X', error: "Item is in tote 'T1'" }] } };
+    expect(getStageFailureMessage(res)).toBe("Item is in tote 'T1'");
+  });
+  it('falls back to a count message', async () => {
+    const { getStageFailureMessage } = await import('../../src/config/deploymentsConfig');
+    expect(getStageFailureMessage({ data: { items_failed_count: 2 } })).toBe('2 item(s) failed to stage');
+  });
+});

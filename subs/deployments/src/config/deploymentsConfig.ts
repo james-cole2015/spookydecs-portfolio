@@ -117,6 +117,20 @@ export interface Connection {
   [key: string]: unknown;
 }
 
+/** A PLACEMENT- record (a declared item). A Light's `illuminates` lives here (C6, #695); legacy
+ *  lists on CONNECTION- records are still read through `effectiveIlluminates()`. */
+export interface Placement {
+  placement_id: string;
+  deployment_id?: string;
+  zone_code: string;
+  item_id: string;
+  placement_type?: 'deployment' | 'removal';
+  illuminates?: string[];
+  photo_ids?: string[];
+  placed_at?: string;
+  [key: string]: unknown;
+}
+
 export interface DeploymentItem {
   item_id: string;
   name?: string;
@@ -236,6 +250,16 @@ export const DEPLOYMENT_STATUS_COLORS: Record<string, ChipColor> = {
   archived: 'secondary',
 };
 
+/** Wire-mode gap kinds (#695) → chip color / label. Consumed through the shared `<StatusChip>`. */
+export const GAP_KIND_COLORS: Record<string, ChipColor> = {
+  'not-wired': 'warning',
+  'not-assigned': 'primary',
+};
+export const GAP_KIND_LABELS: Record<string, string> = {
+  'not-wired': 'Not yet wired',
+  'not-assigned': 'Not yet assigned',
+};
+
 /**
  * Season bucket ("{year} Off-Season|Halloween|Christmas") a date falls in, as the
  * maintenance API requires for date_scheduled on open records (#877). Same windows as
@@ -245,6 +269,46 @@ export function getSeasonBucketForDate(date: Date = new Date()): string {
   const month = date.getMonth();
   const type = month >= 10 ? 'Christmas' : month >= 8 ? 'Halloween' : 'Off-Season';
   return `${date.getFullYear()} ${type}`;
+}
+
+/**
+ * Loose (no storage unit) staging card shape. Backend `shape_non_packable_item`
+ * (sd_deployments_stage_handler.py) is used for L&O items and, since #776, loose Ready items.
+ */
+export interface StagingLooseItem {
+  id: string;
+  short_name?: string;
+  class?: string;
+  class_type?: string;
+  type?: string;
+  season?: string;
+  status?: string;
+  location?: string;
+  images?: unknown;
+  staged_deployment_id?: string;
+}
+
+/** GET /deployments/{id}/stage `data` — loose-item keys only (C3, #776). */
+export interface StagingResponseLoose {
+  non_packable_items?: StagingLooseItem[];
+  staged_non_packable?: StagingLooseItem[];
+  /** Ready, packable, no tote, not stored (C1). */
+  loose_ready_items?: StagingLooseItem[];
+  loose_ready_items_count?: number;
+  staged_loose_ready?: StagingLooseItem[];
+  staged_loose_ready_count?: number;
+}
+
+/**
+ * POST /stage returns 200 even when every item fails (#776 C3): branch on
+ * `items_failed_count`, not the HTTP status. Returns an error message, or null on full success.
+ */
+export function getStageFailureMessage(res: any): string | null {
+  const data = res?.data ?? res;
+  const failed = Number(data?.items_failed_count || 0);
+  if (!failed) return null;
+  const first = Array.isArray(data?.items_failed) ? data.items_failed[0] : null;
+  return first?.error || `${failed} item(s) failed to stage`;
 }
 
 export default DEPLOYMENT_CONFIG;

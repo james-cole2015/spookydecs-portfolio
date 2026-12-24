@@ -198,7 +198,7 @@ export default function ItemsPhotosPage() {
   });
 
   const rows = useMemo(
-    () => (loaded ? deriveItemList(loaded.input, { applyStatusFilter: loaded.mode === 'live' }) : []),
+    () => (loaded ? deriveItemList(loaded.input, { applyStatusFilter: loaded.mode === 'live', legacyFallback: loaded.mode !== 'live' }) : []),
     [loaded],
   );
 
