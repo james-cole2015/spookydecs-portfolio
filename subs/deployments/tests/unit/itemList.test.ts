@@ -32,8 +32,24 @@ const input: GraphInput = {
 };
 
 describe('deriveItemList', () => {
-  it('live: keeps PreDeployment/Deployed items with a placement or inbound connection', () => {
+  it('live: lists declared PreDeployment/Deployed items only — a connection alone no longer makes a row (#695)', () => {
     const rows = deriveItemList(input, { applyStatusFilter: true });
+    expect(rows.map((r) => r.id)).toEqual(['A']);
+  });
+
+  it('live: a declared item with no connection is listed without any wiring', () => {
+    const declaredOnly: GraphInput = {
+      ...input,
+      placements: [...input.placements, { placement_id: 'p9', item_id: 'B', zone_code: 'FY', photo_ids: ['ph9'] }],
+      connections: [],
+    };
+    const rows = Object.fromEntries(deriveItemList(declaredOnly, { applyStatusFilter: true }).map((r) => [r.id, r]));
+    expect(Object.keys(rows).sort()).toEqual(['A', 'B']);
+    expect(rows.B.photoIds).toEqual(['ph9']);
+  });
+
+  it('legacy fallback (archived/snapshot): wired-only items still list via the inbound connection', () => {
+    const rows = deriveItemList(input, { applyStatusFilter: true, legacyFallback: true });
     expect(rows.map((r) => r.id).sort()).toEqual(['A', 'B']);
   });
 
@@ -58,14 +74,14 @@ describe('deriveItemList', () => {
   });
 
   it('collects photos from placement and inbound connection, ignoring removal records', () => {
-    const rows = Object.fromEntries(deriveItemList(input, { applyStatusFilter: true }).map((r) => [r.id, r]));
+    const rows = Object.fromEntries(deriveItemList(input, { applyStatusFilter: true, legacyFallback: true }).map((r) => [r.id, r]));
     expect(rows.A.photoIds).toEqual(['ph1']);
     expect(rows.B.photoIds).toEqual(['ph2', 'ph3']);
   });
 });
 
 describe('filters', () => {
-  const rows = deriveItemList(input, { applyStatusFilter: true });
+  const rows = deriveItemList(input, { applyStatusFilter: true, legacyFallback: true });
   it('filters by zone and class bucket', () => {
     expect(filterItems(rows, 'FY', null).map((r) => r.id).sort()).toEqual(['A', 'B']);
     expect(filterItems(rows, 'ALL', 'animatronic').map((r) => r.id)).toEqual(['A']);

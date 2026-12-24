@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { Node, Edge } from '@xyflow/react';
-import { Button } from '@heroui/react';
+import { Button, Select, SelectItem } from '@heroui/react';
 import { Camera, X } from 'lucide-react';
 import { nodeIcon } from './graphIcons';
 import { PhotoLightbox, type LightboxPhoto, SpookyImage, photoUrls } from '@spookydecs/ui';
 import { fetchImageById } from '../../api/deploymentsApi';
 import type { GraphConnection, GraphPlacement, GraphNodeData, GraphEdgeData } from '../../lib/graphDerivation';
+import { MAX_ILLUMINATES } from '../../lib/illuminates';
 
 export type GraphSelection =
   | { type: 'node'; node: Node<GraphNodeData> }
@@ -14,13 +15,24 @@ export type GraphSelection =
 
 /** Something the side panel can ask the page to delete (always confirmed by the page). */
 export interface RemoveRequest {
-  /** 'connection' hard-deletes the record; 'illuminates' drops one prop from a light's list;
-   *  'declaration' takes an unwired item out of the deployment (soft-removes its placement). */
+  /** 'connection' hard-deletes the record; 'illuminates' drops one prop from a light's list (written on
+   *  the light's placement, #695); 'declaration' takes an item out of the deployment (soft-removes its placement). */
   kind: 'connection' | 'illuminates' | 'declaration';
   connectionId?: string;
   placementId?: string;
+  /** illuminates: the light and the lit prop. */
+  lightId?: string;
   litId?: string;
   description: string;
+}
+
+/** Wire-mode actions (#695). Absent in Declare mode and in read-only views, which hides every wiring control. */
+export interface WireActions {
+  illuminateOptions(lightId: string): { id: string; label: string }[];
+  /** Sources a connection could be re-parented onto, with their free ports (never a self-connection). */
+  moveSources(connectionId: string): { id: string; label: string; ports: string[] }[];
+  onMove(connectionId: string, fromItemId: string, fromPort: string): Promise<void>;
+  onSetIlluminates(lightId: string, next: string[]): Promise<void>;
 }
 
 interface DetailContext {
@@ -28,6 +40,99 @@ interface DetailContext {
   placements: GraphPlacement[];
   /** id -> display label, covers every node kind (hub/load/branch/placeholder). */
   nodeLabels: Record<string, string>;
+  /** Effective (placement ∪ legacy connection) illuminates of a light — the dual-read union (#695). */
+  illuminatesOf: (lightId: string) => string[];
+  /** Lights whose effective list contains this item. */
+  litBy: (itemId: string) => string[];
+  wire?: WireActions;
+}
+
+/** Re-parent one connection: pick a new source and one of its free ports (C9 move mode, #695). */
+function MoveConnection({ connection, ctx }: { connection: GraphConnection; ctx: DetailContext }) {
+  const sources = useMemo(() => ctx.wire!.moveSources(connection.connection_id!), [ctx.wire, connection.connection_id]);
+  const [sourceId, setSourceId] = useState<string>('');
+  const [port, setPort] = useState<string>('');
+  const [busy, setBusy] = useState(false);
+  const ports = sources.find((x) => x.id === sourceId)?.ports ?? [];
+  if (sources.length === 0) return <p className="text-xs text-default-400">No other source has a free port to move this connection to.</p>;
+  return (
+    <div className="flex flex-col gap-2" data-testid="graph-move">
+      <span className="text-sm text-default-500">Move connection</span>
+      <Select
+        label="New source"
+        size="sm"
+        selectedKeys={sourceId ? [sourceId] : []}
+        onSelectionChange={(keys) => {
+          const id = String(Array.from(keys)[0] ?? '');
+          setSourceId(id);
+          setPort(sources.find((x) => x.id === id)?.ports[0] ?? '');
+        }}
+        data-testid="graph-move-source"
+      >
+        {sources.map((x) => (
+          <SelectItem key={x.id} textValue={x.label}>
+            {x.label}
+          </SelectItem>
+        ))}
+      </Select>
+      <Select
+        label="Port"
+        size="sm"
+        isDisabled={!sourceId}
+        selectedKeys={port ? [port] : []}
+        onSelectionChange={(keys) => setPort(String(Array.from(keys)[0] ?? ''))}
+        data-testid="graph-move-port"
+      >
+        {ports.map((pt) => (
+          <SelectItem key={pt}>{pt}</SelectItem>
+        ))}
+      </Select>
+      <Button
+        size="sm"
+        color="primary"
+        variant="flat"
+        className="self-start"
+        isDisabled={!sourceId || !port}
+        isLoading={busy}
+        onPress={async () => {
+          setBusy(true);
+          try {
+            await ctx.wire!.onMove(connection.connection_id!, sourceId, port);
+          } finally {
+            setBusy(false);
+          }
+        }}
+        data-testid="graph-move-apply"
+      >
+        Move
+      </Button>
+    </div>
+  );
+}
+
+/** Touch-friendly path to assign what a light illuminates (the drag handle is the desktop path). */
+function AddDecoration({ lightId, ctx }: { lightId: string; ctx: DetailContext }) {
+  const options = ctx.wire!.illuminateOptions(lightId);
+  const current = ctx.illuminatesOf(lightId);
+  if (options.length === 0) return null;
+  return (
+    <Select
+      label="Add decoration"
+      size="sm"
+      selectedKeys={[]}
+      onSelectionChange={(keys) => {
+        const id = String(Array.from(keys)[0] ?? '');
+        if (id) ctx.wire!.onSetIlluminates(lightId, [...current, id]);
+      }}
+      data-testid="graph-add-decoration"
+    >
+      {options.map((o) => (
+        <SelectItem key={o.id} textValue={o.label}>
+          {o.label}
+        </SelectItem>
+      ))}
+    </Select>
+  );
 }
 
 function DefRow({ label, value }: { label: string; value?: string | number | null }) {
@@ -103,10 +208,7 @@ function connectionsForNode(nodeId: string, ctx: DetailContext) {
   const incoming = ctx.connections.filter((c) => c.to_item_id === nodeId);
   const outgoing = ctx.connections.filter((c) => c.from_item_id === nodeId);
   const placement = ctx.placements.find((p) => p.item_id === nodeId);
-  // The connection whose illuminates list contains this node — i.e. this node
-  // is a decoration lit by another connection's to_item (a spotlight).
-  const illuminatedByConn = ctx.connections.find((c) => c.illuminates?.includes(nodeId));
-  return { incoming, outgoing, placement, illuminatedByConn };
+  return { incoming, outgoing, placement };
 }
 
 function NodeDetail({
@@ -183,15 +285,17 @@ function NodeDetail({
   }
 
   const item = data.item;
-  const { incoming, outgoing, placement, illuminatedByConn } = connectionsForNode(node.id, ctx);
+  const { incoming, outgoing, placement } = connectionsForNode(node.id, ctx);
   const deployedAt = formatDateTime(incoming[0]?.connected_at || placement?.placed_at);
-  // `illuminates` belongs to the connection where this node is the *target*
-  // (this node is the spotlight powering on) — never the outgoing side.
-  const illuminates = incoming.find((c) => c.illuminates?.length)?.illuminates;
+  // A light's illuminates list is the dual-read union (placement list ∪ legacy connection list, #695).
+  const isLightNode = data.kind === 'light';
+  const illuminates = isLightNode ? ctx.illuminatesOf(node.id) : [];
+  const lightsHere = ctx.litBy(node.id);
+  const wired = !!ctx.wire; // Wire mode only: wiring edits (illuminates, move, disconnect)
 
   const nameOf = (id: string) => ctx.nodeLabels[id] || id;
   const removeConn = (c: GraphConnection) =>
-    onRemove && c.connection_id
+    wired && onRemove && c.connection_id
       ? () =>
           onRemove({
             kind: 'connection',
@@ -212,25 +316,37 @@ function NodeDetail({
     onRemove: removeConn(c),
     removeLabel: 'Remove this connection',
   }));
-  // This light's illuminates list lives on its powering connection; each lit prop is removable alone.
-  const illuminatesRows = (illuminates || []).map((litId) => {
-    const powering = incoming.find((c) => c.illuminates?.includes(litId));
-    return {
-      id: litId,
-      text: `💡 ${nameOf(litId)}`,
-      onRemove:
-        onRemove && powering?.connection_id
-          ? () =>
-              onRemove({
-                kind: 'illuminates',
-                connectionId: powering.connection_id!,
-                litId,
-                description: `${nameOf(node.id)} no longer lights ${nameOf(litId)}`,
-              })
-          : undefined,
-      removeLabel: 'Stop illuminating',
-    };
-  });
+  // Each lit prop is removable alone; the write replaces the light's placement list (C6).
+  const illuminatesRows = illuminates.map((litId) => ({
+    id: litId,
+    text: `💡 ${nameOf(litId)}`,
+    onRemove:
+      wired && onRemove
+        ? () =>
+            onRemove({
+              kind: 'illuminates',
+              lightId: node.id,
+              litId,
+              description: `${nameOf(node.id)} no longer lights ${nameOf(litId)}`,
+            })
+        : undefined,
+    removeLabel: 'Stop illuminating',
+  }));
+  const litByRows = lightsHere.map((lightId) => ({
+    id: lightId,
+    text: `💡 ${nameOf(lightId)}`,
+    onRemove:
+      wired && onRemove
+        ? () =>
+            onRemove({
+              kind: 'illuminates',
+              lightId,
+              litId: node.id,
+              description: `${nameOf(lightId)} no longer lights ${nameOf(node.id)}`,
+            })
+        : undefined,
+    removeLabel: 'Stop illuminating',
+  }));
 
   return (
     <div className="grid gap-4 md:grid-cols-[200px_minmax(0,1fr)_minmax(0,1fr)]">
@@ -277,7 +393,7 @@ function NodeDetail({
                   Remove from deployment
                 </Button>
               ) : (
-                <p className="text-xs text-default-400">Disconnect this item first to remove it from the deployment.</p>
+                <p className="text-xs text-default-400">Disconnect this item first (in Wire mode) to remove it from the deployment.</p>
               )
             )}
           </div>
@@ -304,30 +420,21 @@ function NodeDetail({
 
       <div className="flex flex-col gap-2">
         <LabeledList label="Illuminates" items={illuminatesRows} />
-        {illuminatedByConn && (
-          <LabeledList
-            label="Illuminated by"
-            items={[
-              {
-                id: illuminatedByConn.connection_id || illuminatedByConn.to_item_id,
-                text: `💡 ${nameOf(illuminatedByConn.to_item_id)}`,
-                onRemove:
-                  onRemove && illuminatedByConn.connection_id
-                    ? () =>
-                        onRemove({
-                          kind: 'illuminates',
-                          connectionId: illuminatedByConn.connection_id!,
-                          litId: node.id,
-                          description: `${nameOf(illuminatedByConn.to_item_id)} no longer lights ${nameOf(node.id)}`,
-                        })
-                    : undefined,
-                removeLabel: 'Stop illuminating',
-              },
-            ]}
-          />
+        <LabeledList label="Illuminated by" items={litByRows} />
+        {wired && isLightNode && (
+          placement ? (
+            illuminates.length < MAX_ILLUMINATES ? (
+              <AddDecoration lightId={node.id} ctx={ctx} />
+            ) : (
+              <p className="text-xs text-default-400">This light illuminates the maximum of {MAX_ILLUMINATES} decorations.</p>
+            )
+          ) : (
+            <p className="text-xs text-default-400">Declare this light in the zone to record what it illuminates.</p>
+          )
         )}
         <LabeledList label="Incoming connections" items={incomingRows} />
         <LabeledList label="Outgoing connections" items={outgoingRows} />
+        {wired && incoming.length === 1 && incoming[0].connection_id && <MoveConnection key={incoming[0].connection_id} connection={incoming[0]} ctx={ctx} />}
       </div>
     </div>
   );
@@ -374,8 +481,8 @@ function EdgeDetail({
             onPress={() =>
               onRemove({
                 kind: 'illuminates',
-                connectionId: conn?.connection_id || '',
-                litId: edge.target,
+                lightId: edge.data?.lightId || edge.source,
+                litId: edge.data?.litId || edge.target,
                 description: `${ctx.nodeLabels[edge.source] || edge.source} no longer lights ${ctx.nodeLabels[edge.target] || edge.target}`,
               })
             }
@@ -397,12 +504,6 @@ function EdgeDetail({
         <DefRow label="Zone" value={conn?.zone_code} />
         <DefRow label="Signal" value={edge.data?.label} />
         <DefRow label="Deployed" value={when} />
-        {conn?.illuminates && conn.illuminates.length > 0 && (
-          <LabeledList
-            label="Illuminates"
-            items={conn.illuminates.map((id) => ({ id, text: `💡 ${ctx.nodeLabels[id] || id}` }))}
-          />
-        )}
       </div>
       <div className="flex flex-col gap-2">
         {photos.length > 0 ? (
@@ -439,6 +540,9 @@ export default function DetailPanel({
   connections,
   placements,
   nodeLabels,
+  illuminatesOf,
+  litBy,
+  wire,
   onRemove,
   onAddPhoto,
 }: {
@@ -456,14 +560,14 @@ export default function DetailPanel({
     );
   }
 
-  const ctx: DetailContext = { connections, placements, nodeLabels };
+  const ctx: DetailContext = { connections, placements, nodeLabels, illuminatesOf, litBy, wire };
 
   return (
     <div className="rounded-medium border border-default-200 p-4">
       {selection.type === 'node' ? (
         <NodeDetail node={selection.node} ctx={ctx} onRemove={onRemove} onAddPhoto={onAddPhoto} />
       ) : (
-        <EdgeDetail edge={selection.edge} ctx={ctx} onRemove={onRemove} />
+        <EdgeDetail edge={selection.edge} ctx={ctx} onRemove={wire ? onRemove : undefined} />
       )}
     </div>
   );
