@@ -14,8 +14,9 @@ npm run test:e2e:deployments
 
 Needs the same things the pre-season gate needs: `COGNITO_USERNAME`/`COGNITO_PASSWORD` in
 the repo-root `.env.local` (already there for local dev — see `subs/deployments/vite.config.ts`),
-and AWS CLI credentials (cleanup falls back to DynamoDB for the one gap the REST API has:
-no `DELETE /deployments/{id}` route — see `../preseason/../README.md` §7 discussion).
+and AWS CLI credentials (item/tote restore reads and writes still use DynamoDB). The sentinel
+deployment is deleted through `DELETE /deployments/{id}` (admin only; #551), so the test user
+must be in the Cognito `admin` group.
 
 No manual cookie paste, no UI login form driven — `global-setup.ts` logs into Cognito the
 same way the dev server's `autoAuthPlugin` does and seeds a `storageState` with the real

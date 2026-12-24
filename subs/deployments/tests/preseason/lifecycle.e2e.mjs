@@ -10,9 +10,9 @@
  *   ... --year 2029   use a different sentinel year (default 2030) so a run never touches an
  *                     existing DEP-{HAL|CHR}-2030 someone is using as a test deployment
  *
- * Zero dependencies — Node 18+ (native fetch). Requires the AWS CLI for two gaps the
- * REST API does not cover: reading/restoring tote status (storage table) and deleting
- * the sentinel deployment (no DELETE route exists — see README §7).
+ * Zero dependencies — Node 18+ (native fetch). Requires the AWS CLI for the gaps the
+ * REST API does not cover: reading/restoring item and tote state. The sentinel deployment is
+ * deleted through DELETE /deployments/{id} — the API is the only cleanup path (#551).
  */
 import { spawnSync } from 'node:child_process';
 
@@ -364,32 +364,14 @@ async function restoreAll() {
 // ---------------------------------------------------------------------------
 
 /**
- * The API has no DELETE /deployments/{id} route on any stage (the handler implements
- * it, but the API Gateway method was never created — README §7). Try the API first so
- * this self-heals if the route is ever added, then fall back to deleting the records
- * straight out of DynamoDB.
+ * The API DELETE is the only cleanup path (#551). 200/204 = deleted, 404 = already gone;
+ * anything else is logged and reported as a failed cleanup (no DynamoDB fallback).
  */
 async function deleteSentinel() {
   const res = await api('DELETE', `/deployments/${DEPLOYMENT_ID}`);
   if (res.status === 200 || res.status === 204 || res.status === 404) return true;
-
-  try {
-    const rows = ddb(['query', '--table-name', `sd_deployments_records_${ARGS.stage}`,
-      '--key-condition-expression', 'deployment_id = :d',
-      '--expression-attribute-values', JSON.stringify({ ':d': { S: DEPLOYMENT_ID } })]);
-    for (const row of rows.Items || []) {
-      ddb(['delete-item', '--table-name', `sd_deployments_records_${ARGS.stage}`,
-        '--key', JSON.stringify({
-          deployment_id: { S: DEPLOYMENT_ID },
-          deployment_item_id: { S: row.deployment_item_id.S },
-        })]);
-    }
-    console.log(`${C.dim}        (API DELETE unavailable — removed ${(rows.Items || []).length} row(s) via DynamoDB)${C.reset}`);
-    return true;
-  } catch (err) {
-    console.log(`${C.red}        DDB fallback failed: ${err.message}${C.reset}`);
-    return false;
-  }
+  console.log(`${C.red}        DELETE /deployments/${DEPLOYMENT_ID} → HTTP ${res.status} ${JSON.stringify(res.body)}${C.reset}`);
+  return false;
 }
 
 async function cleanup() {

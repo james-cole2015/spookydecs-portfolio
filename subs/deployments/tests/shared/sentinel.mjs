@@ -7,8 +7,8 @@
  * Uses a sentinel deployment ID (`DEP-{HAL|CHR}-2030`) — year 2030 sits inside the
  * DEPLOYMENT_CONFIG 2023..2030 range but is never a real season, so it can't collide
  * with live data. Zero dependencies — Node 18+ (native fetch) + AWS CLI for the two
- * gaps the REST API doesn't cover (tote status, and deleting the sentinel — no
- * DELETE /deployments/{id} route exists on any stage).
+ * gap the REST API doesn't cover (tote/item restore reads and writes). The sentinel
+ * is deleted through the API (#551).
  */
 import { spawnSync } from 'node:child_process';
 
@@ -197,26 +197,12 @@ function setDeploymentStatus(deploymentId, status, stage) {
 }
 
 /**
- * The API has no DELETE /deployments/{id} route on any stage (README §7) — try it first
- * so this self-heals if the route is ever added, then fall back to DynamoDB directly.
+ * The API DELETE is the only cleanup path (#551). 200/204 = deleted, 404 = already gone;
+ * anything else is logged and returns false (no DynamoDB fallback).
  */
 export async function deleteSentinel(api, deploymentId, stage) {
   const res = await api('DELETE', `/deployments/${deploymentId}`);
   if (res.status === 200 || res.status === 204 || res.status === 404) return true;
-
-  try {
-    const rows = ddb(['query', '--table-name', `sd_deployments_records_${stage}`,
-      '--key-condition-expression', 'deployment_id = :d',
-      '--expression-attribute-values', JSON.stringify({ ':d': { S: deploymentId } })], stage);
-    for (const row of rows.Items || []) {
-      ddb(['delete-item', '--table-name', `sd_deployments_records_${stage}`,
-        '--key', JSON.stringify({
-          deployment_id: { S: deploymentId },
-          deployment_item_id: { S: row.deployment_item_id.S },
-        })], stage);
-    }
-    return true;
-  } catch {
-    return false;
-  }
+  console.log(`DELETE /deployments/${deploymentId} → HTTP ${res.status} ${JSON.stringify(res.body)}`);
+  return false;
 }
