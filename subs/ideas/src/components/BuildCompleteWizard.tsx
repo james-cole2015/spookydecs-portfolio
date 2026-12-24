@@ -25,7 +25,7 @@ import { createItem, createIdea, updateIdea, updateItem, getIdeaCosts } from '..
 import { CLASS_TYPES, ITEMS_BASE_URL, type Idea } from '../config/ideasConfig';
 import { PACK_MODE_OPTIONS, STORAGE_LOCATIONS, packModeToStorageFlags } from '../config/packMode';
 import { formatDate } from '../lib/format';
-import { usePhotoUpload } from '@spookydecs/ui';
+import { usePhotoUpload, DeploymentIntakePrompt } from '@spookydecs/ui';
 
 const todayIso = () => new Date().toISOString().slice(0, 10);
 
@@ -94,6 +94,8 @@ export function BuildCompleteWizard({
   const [submitting, setSubmitting] = useState(false);
   const [createdItemId, setCreatedItemId] = useState('');
   const [createdItemIds, setCreatedItemIds] = useState<string[]>([]);
+  // #694: inline deployment-intake sub-state of step 4; hidden once it reports done.
+  const [intakeDone, setIntakeDone] = useState(false);
   const [hasRemainder, setHasRemainder] = useState(false);
   const [remainderUnits, setRemainderUnits] = useState('');
   const [remainderState, setRemainderState] = useState('');
@@ -532,6 +534,18 @@ export function BuildCompleteWizard({
                   </>
                 )}
               </p>
+              {!intakeDone && createdItemIds.length > 0 && (
+                <DeploymentIntakePrompt
+                  variant="inline"
+                  items={createdItemIds.map((id, i) => ({
+                    id,
+                    name: createdItemIds.length > 1 ? `${shortName.trim()} #${i + 1}` : shortName.trim(),
+                    season: idea.season,
+                    packed: packMode !== 'oversized',
+                  }))}
+                  onDone={() => setIntakeDone(true)}
+                />
+              )}
               {createdItemIds.length === 1 && (
                 <div className="flex w-full flex-col items-center gap-2 rounded-medium bg-default-100 p-3">
                   {photoState === 'done' ? (

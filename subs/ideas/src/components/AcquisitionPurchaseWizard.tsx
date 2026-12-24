@@ -33,7 +33,7 @@ import {
   Link,
 } from '@heroui/react';
 import { Wand2 } from 'lucide-react';
-import { usePhotoUpload } from '@spookydecs/ui';
+import { usePhotoUpload, DeploymentIntakePrompt } from '@spookydecs/ui';
 import { createItem, updateReceiptImage } from '../api/ideasApi';
 import { updateAcquisition } from '../api/acquisitionsApi';
 import {
@@ -158,6 +158,8 @@ export function AcquisitionPurchaseWizard({
   const [submitting, setSubmitting] = useState(false);
   const [createdItemId, setCreatedItemId] = useState('');
   const [createdItemIds, setCreatedItemIds] = useState<string[]>([]);
+  // #694: inline deployment-intake sub-state of step 4 (one POST /stage for the whole batch).
+  const [intakeDone, setIntakeDone] = useState(false);
 
   const fields = useMemo(() => specFields(cls, classType), [cls, classType]);
 
@@ -628,6 +630,18 @@ export function AcquisitionPurchaseWizard({
               <p className="text-tiny text-default-400">
                 The finance cost record is being written asynchronously.
               </p>
+              {!intakeDone && createdItemIds.length > 0 && (
+                <DeploymentIntakePrompt
+                  variant="inline"
+                  items={createdItemIds.map((id, i) => ({
+                    id,
+                    name: createdItemIds.length > 1 ? `${shortName.trim()} (${i + 1} of ${createdItemIds.length})` : shortName.trim(),
+                    season: acquisition.season || 'Shared',
+                    packed: packMode !== 'oversized',
+                  }))}
+                  onDone={() => setIntakeDone(true)}
+                />
+              )}
             </div>
           )}
 
