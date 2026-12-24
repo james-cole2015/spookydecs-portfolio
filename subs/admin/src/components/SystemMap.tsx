@@ -6,12 +6,31 @@
  */
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Button, Card, CardBody, CardFooter, CardHeader, Chip } from '@heroui/react';
-import { Typography, isDemoEnv } from '@spookydecs/ui';
-import { Camera, ClipboardCheck, PlugZap, Search, type LucideIcon } from 'lucide-react';
+import { Chip } from '@heroui/react';
+import { SubTile, ToolTile, Typography, isDemoEnv } from '@spookydecs/ui';
+import {
+  Boxes,
+  Camera,
+  ClipboardCheck,
+  Coins,
+  Container,
+  Hammer,
+  Image as ImageIcon,
+  Images,
+  Lightbulb,
+  ListChecks,
+  PlugZap,
+  ScrollText,
+  Search,
+  ShieldCheck,
+  Truck,
+  Wrench,
+  type LucideIcon,
+} from 'lucide-react';
 import { calculateSystemHealth, fetchSubStats, getSubdomainUrls } from '../api/adminApi';
 import {
   SUBDOMAINS,
+  SUBDOMAIN_GROUPS,
   type SubStats,
   type Subdomain,
   type SubdomainUrls,
@@ -61,11 +80,18 @@ export function SystemMap() {
     <>
       <section className="mt-6">
         <Typography type="h4" className="mb-4">
-          Tools
+          Run inside this app
         </Typography>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {tools.map((tool) => (
-            <ToolCard key={tool.id} tool={tool} onNavigate={navigate} />
+            <ToolTile
+              key={tool.id}
+              Icon={TOOL_ICONS[tool.id] ?? PlugZap}
+              title={tool.title}
+              description={tool.description}
+              onPress={() => navigate(tool.internalRoute as string)}
+              status={tool.id === 'validation' ? <ValidationStatus /> : undefined}
+            />
           ))}
         </div>
       </section>
@@ -73,15 +99,39 @@ export function SystemMap() {
         <Typography type="h4" className="mb-4">
           System Map
         </Typography>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {subs.map((sub) => (
-            <SystemCard
-              key={sub.id}
-              sub={sub}
-              url={sub.urlKey ? urls?.[sub.urlKey] || '' : ''}
-              stats={sub.statsKey ? stats[sub.statsKey] : undefined}
-            />
-          ))}
+        <div className="flex flex-col gap-6">
+          {SUBDOMAIN_GROUPS.map((group) => {
+            const members = subs.filter((s) => s.group === group.id);
+            if (members.length === 0) return null;
+            return (
+              <div key={group.id}>
+                <Typography type="h4" className="mb-3 text-default-500">
+                  {group.label}
+                </Typography>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  {members.map((sub) => {
+                    const url = sub.urlKey ? urls?.[sub.urlKey] || '' : '';
+                    const st = sub.statsKey ? stats[sub.statsKey] : undefined;
+                    return (
+                      <SubTile
+                        key={sub.id}
+                        Icon={SUB_ICONS[sub.id] ?? Boxes}
+                        title={sub.title}
+                        description={sub.description}
+                        href={url || undefined}
+                        disabled={sub.placeholder || !url}
+                        status={
+                          st && st.total_items !== undefined ? (
+                            <p className="text-small text-default-600">{st.total_items} total items</p>
+                          ) : undefined
+                        }
+                      />
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
         </div>
       </section>
     </>
@@ -95,26 +145,20 @@ const TOOL_ICONS: Record<string, LucideIcon> = {
   'add-outlet': PlugZap,
 };
 
-function ToolCard({ tool, onNavigate }: { tool: Subdomain; onNavigate: (route: string) => void }) {
-  const Icon = TOOL_ICONS[tool.id] ?? PlugZap;
-  return (
-    <Card
-      isPressable
-      onPress={() => onNavigate(tool.internalRoute as string)}
-      shadow="none"
-      className="border-l-4 border-default-300 bg-content2"
-    >
-      <CardBody className="flex flex-row items-center gap-3 py-3">
-        <Icon size={20} className="shrink-0 text-secondary" aria-hidden />
-        <div className="min-w-0 text-left">
-          <p className="text-small font-semibold text-foreground">{tool.title}</p>
-          <p className="line-clamp-2 text-tiny text-default-500">{tool.description}</p>
-        </div>
-        {tool.id === 'validation' && <ValidationStatus />}
-      </CardBody>
-    </Card>
-  );
-}
+const SUB_ICONS: Record<string, LucideIcon> = {
+  ideas: Lightbulb,
+  workbench: Hammer,
+  maintenance: Wrench,
+  items: Boxes,
+  storage: Container,
+  images: ImageIcon,
+  deployments: Truck,
+  gallery: Images,
+  finance: Coins,
+  audit: ScrollText,
+  inspector: ShieldCheck,
+  tracker: ListChecks,
+};
 
 /** Pass/fail roll-up for the Run Validation tool. Status chip color follows §5 (success/warning). */
 function ValidationStatus() {
@@ -124,51 +168,10 @@ function ValidationStatus() {
       size="sm"
       variant="flat"
       color={passing === total ? 'success' : 'warning'}
-      className="ml-auto shrink-0"
+      className="shrink-0"
       title={`Last run ${latest}`}
     >
       {passing}/{total} passing
     </Chip>
-  );
-}
-
-function SystemCard({ sub, url, stats }: { sub: Subdomain; url: string; stats?: SubStats }) {
-  const isPlaceholder = sub.placeholder || !url;
-
-  // h-full + the grid's default stretch makes every card in a row equal height;
-  // CardBody grows and the CardFooter button pins to the bottom regardless of how
-  // long the description runs.
-  return (
-    <Card shadow="md" className={`h-full bg-content1 ${isPlaceholder ? 'opacity-60' : ''}`}>
-      <CardHeader>
-        <h3 className="text-medium font-semibold text-foreground">{sub.title}</h3>
-      </CardHeader>
-      <CardBody className="grow gap-3">
-        <p className="text-small text-default-500">{sub.description}</p>
-        {stats && stats.total_items !== undefined && (
-          <p className="text-small text-default-600">{stats.total_items} total items</p>
-        )}
-      </CardBody>
-      <CardFooter>
-        {isPlaceholder ? (
-          <Button variant="flat" size="sm" fullWidth isDisabled>
-            Coming Soon
-          </Button>
-        ) : (
-          <Button
-            as="a"
-            href={url}
-            target="_blank"
-            rel="noopener noreferrer"
-            color="secondary"
-            variant="flat"
-            size="sm"
-            fullWidth
-          >
-            View {sub.title} →
-          </Button>
-        )}
-      </CardFooter>
-    </Card>
   );
 }
