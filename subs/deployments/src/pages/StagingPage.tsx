@@ -199,7 +199,7 @@ export default function StagingPage() {
           getStagingTotes(deploymentId),
         ]);
         if (cancelled) return;
-        setDeployment(deploymentRes.data);
+        setDeployment(deploymentRes.data?.metadata || deploymentRes.data);
         setTotes(totesRes.data.totes || []);
         setStagedTotes(totesRes.data.staged_totes || []);
         setNonPackable(totesRes.data.non_packable_items || []);

@@ -62,8 +62,12 @@ test('archived deployment: write flows are locked in the UI and rejected by the 
       const res = await api(method, path, body);
       const label = `${method} ${path}`;
       expect(res.status, `${label}: ${JSON.stringify(res.body).slice(0, 300)}`).toBe(409);
-      expect(res.body?.details?.code, label).toBe('DEPLOYMENT_LOCKED');
-      expect(res.body?.details?.status, label).toBe('archived');
+      // The complete handler keeps its pre-#753 'Cannot complete an archived deployment' 409
+      // (CompletePage matches that text) with no details.code; every other write carries A2.
+      if (!path.endsWith('/complete')) {
+        expect(res.body?.details?.code, label).toBe('DEPLOYMENT_LOCKED');
+        expect(res.body?.details?.status, label).toBe('archived');
+      }
     }
     const dep = await api('GET', `/deployments/${deploymentId}`);
     const meta = dep.data?.metadata ?? dep.data;
