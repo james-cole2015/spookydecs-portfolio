@@ -1,7 +1,7 @@
 /**
- * Iris Assistant — the functional multi-turn chat panel (the heaviest admin
- * component). Faithful React port of components/IrisPanel.js: collapsible shell,
- * stateful conversation, multi-turn `POST /iris/chat`, the "thinking" indicator,
+ * Iris command bar (#730 refined) — one slim "Ask Iris about your inventory…" bar with a
+ * Cmd/Ctrl+K hint and plain suggestion pills below; the multi-turn transcript opens under
+ * it once a conversation starts. Port of components/IrisPanel.js: stateful conversation, multi-turn `POST /iris/chat`, the "thinking" indicator,
  * and 401/error handling — full parity with the vanilla behavior. Frontend-only;
  * the iris_handler Bedrock backend is untouched.
  *
@@ -10,16 +10,15 @@
  * surfaces an assistant-bubble apology, matching the original.
  */
 import { useEffect, useRef, useState } from 'react';
-import { Button, Card, Chip, Input } from '@heroui/react';
+import { Button, Input } from '@heroui/react';
 import { ChevronDown, MessageCircle } from 'lucide-react';
 import { submitIrisQuery } from '../api/adminApi';
 import type { IrisMessage } from '../config/adminConfig';
 
 const EXAMPLE_QUERIES = [
-  'What needs repair?',
-  'Show Christmas spending',
-  'Where is Zero stored?',
-  'What items are deployed?',
+  'Which totes hold the Halloween lights?',
+  'Pack the skeleton arch into tote 12',
+  'What needs repair before October?',
 ];
 
 function formatTime(iso: string): string {
@@ -80,66 +79,82 @@ export function IrisPanel() {
     }
   }
 
-  return (
-    <Card shadow="md" className="bg-content1">
-      {/* Header — click to expand/collapse */}
-      <button
-        type="button"
-        onClick={() => setExpanded((v) => !v)}
-        className="flex items-center justify-between gap-3 px-4 py-3 text-left"
-        aria-expanded={expanded}
-      >
-        <span className="flex items-center gap-3">
-          <MessageCircle size={20} className="text-primary" />
-          <span className="flex flex-col">
-            <span className="font-semibold text-foreground">Iris Assistant</span>
-            <span className="text-tiny text-default-500">
-              {expanded ? 'Hide conversation' : 'Ask about your inventory'}
-            </span>
-          </span>
-        </span>
-        <ChevronDown
-          size={18}
-          className={`text-default-500 transition-transform ${expanded ? 'rotate-180' : ''}`}
-        />
-      </button>
+  const barRef = useRef<HTMLInputElement | null>(null);
+  const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || '');
 
-      {/* Command bar — always visible: input + suggestion chips */}
-      <div className="flex flex-col gap-3 px-4 pb-4">
-        <form onSubmit={handleSubmit} className="flex gap-2">
-          <Input
-            value={input}
-            onValueChange={setInput}
-            placeholder="Ask Iris anything..."
-            aria-label="Ask Iris"
-            autoComplete="off"
-            isDisabled={loading}
-            classNames={{ input: 'text-base' }}
-          />
-          <Button type="submit" color="primary" isLoading={loading} isDisabled={!input.trim()}>
-            Send
-          </Button>
-        </form>
-        <div className="flex flex-wrap gap-2">
-          {EXAMPLE_QUERIES.map((q) => (
-            <Chip
-              key={q}
-              as="button"
-              type="button"
-              variant="flat"
-              color="primary"
-              size="sm"
-              className="cursor-pointer"
-              onClick={() => void sendQuery(q)}
-            >
-              {q}
-            </Chip>
-          ))}
-        </div>
+  // Cmd/Ctrl+K focuses the command bar.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        barRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  return (
+    <div>
+      {/* Slim command bar */}
+      <form onSubmit={handleSubmit}>
+        <Input
+          ref={barRef}
+          value={input}
+          onValueChange={setInput}
+          placeholder="Ask Iris about your inventory…"
+          aria-label="Ask Iris"
+          autoComplete="off"
+          isDisabled={loading}
+          variant="bordered"
+          radius="lg"
+          startContent={<MessageCircle size={18} className="flex-none text-default-500" aria-hidden="true" />}
+          endContent={
+            input.trim() ? (
+              <Button type="submit" size="sm" color="primary" variant="flat" isLoading={loading} className="h-7 min-w-0 px-3">
+                Send
+              </Button>
+            ) : (
+              <kbd className="hidden rounded-small border border-default-300 px-1.5 py-px font-sans text-[11px] text-default-500 sm:inline">
+                {isMac ? '⌘K' : 'Ctrl K'}
+              </kbd>
+            )
+          }
+          classNames={{
+            inputWrapper: 'h-11 min-h-11 border-1 border-divider bg-content1 shadow-none',
+            input: 'text-base sm:text-small',
+          }}
+        />
+      </form>
+
+      {/* Suggestion pills */}
+      <div className="mt-2.5 flex flex-wrap gap-2">
+        {EXAMPLE_QUERIES.map((q) => (
+          <button
+            key={q}
+            type="button"
+            disabled={loading}
+            onClick={() => void sendQuery(q)}
+            className="cursor-pointer rounded-full border border-divider px-2.5 py-[3px] text-tiny text-default-600 transition-colors hover:border-default-300 disabled:opacity-50"
+          >
+            {q}
+          </button>
+        ))}
       </div>
 
+      {/* Transcript — appears once a conversation starts */}
       {expanded && (
-        <div className="flex h-96 flex-col border-t border-divider">
+        <div className="mt-3 flex h-96 flex-col rounded-large border border-divider bg-content1">
+          <div className="flex items-center justify-between border-b border-divider px-4 py-2">
+            <span className="text-small font-semibold text-foreground">Iris</span>
+            <button
+              type="button"
+              onClick={() => setExpanded(false)}
+              className="flex items-center gap-1 text-tiny text-default-500 hover:text-foreground"
+            >
+              Hide conversation <ChevronDown size={14} aria-hidden="true" />
+            </button>
+          </div>
           <div className="flex-1 space-y-3 overflow-y-auto p-4">
             {messages.length === 0 && (
               <div className="rounded-large bg-content2 px-3 py-2 text-small text-default-500">
@@ -160,7 +175,16 @@ export function IrisPanel() {
           </div>
         </div>
       )}
-    </Card>
+      {!expanded && messages.length > 0 && (
+        <button
+          type="button"
+          onClick={() => setExpanded(true)}
+          className="mt-2 text-tiny text-primary hover:underline"
+        >
+          Show conversation
+        </button>
+      )}
+    </div>
   );
 }
 
