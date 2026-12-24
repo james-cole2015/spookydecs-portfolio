@@ -9,6 +9,7 @@
 import type { Edge, Node } from '@xyflow/react';
 import type { GraphConnection, GraphEdgeData, GraphInput, GraphItem, GraphNodeData } from './graphDerivation';
 import type { ProposalRow } from './proposal';
+import { effectiveIlluminates } from './illuminates';
 
 export const GHOST_PREFIX = 'ghost-';
 
@@ -19,8 +20,6 @@ export interface GhostOverlay {
   addedEdges: Set<string>;
   removedEdges: Set<string>;
 }
-
-const isActive = (c: GraphConnection) => (c.connection_type ?? 'deployment') === 'deployment';
 
 export function applyProposalToGraph(
   input: GraphInput,
@@ -33,8 +32,10 @@ export function applyProposalToGraph(
   Object.entries(proposalItems).forEach(([id, it]) => {
     if (!items[id]) items[id] = it;
   });
-  let connections = input.connections.map((c) => ({ ...c, illuminates: [...(c.illuminates || [])] }));
-  let placements = [...input.placements];
+  const connections = input.connections.map((c) => ({ ...c }));
+  // The light's illuminates list lives on its placement (C6, #695); ghost additions are layered on
+  // top of a copy so the live input is never mutated.
+  const placements = input.placements.map((p) => ({ ...p, illuminates: [...(p.illuminates || [])] }));
   const out: GhostOverlay = {
     input,
     addedNodes: new Set(),
@@ -57,7 +58,7 @@ export function applyProposalToGraph(
       const gid = `${GHOST_PREFIX}${r.row_id}`;
       switch (r.op) {
         case 'declare':
-          placements.push({ placement_id: gid, item_id: r.item_id!, zone_code: zone });
+          placements.push({ placement_id: gid, item_id: r.item_id!, zone_code: zone, illuminates: [] });
           markAdded(r.item_id);
           break;
         case 'undeclare':
@@ -71,7 +72,6 @@ export function applyProposalToGraph(
             from_port: r.from_port,
             to_port: r.to_port,
             zone_code: zone,
-            illuminates: [],
           });
           markAdded(r.from_item_id);
           markAdded(r.to_item_id);
@@ -84,16 +84,18 @@ export function applyProposalToGraph(
         }
         case 'illuminate':
         case 'unilluminate': {
-          const conn = connections.find(
-            (c) => isActive(c) && (c.connection_id === r.target_ref?.connection_id || c.to_item_id === r.item_id),
+          const light = r.item_id;
+          if (!light) break;
+          // Ghosted declarations carry the same item id, so a light declared in this proposal works too.
+          const placement = placements.find(
+            (p) => p.item_id === light && (p.placement_type ?? 'deployment') === 'deployment',
           );
-          if (!conn) break;
-          const cid = conn.connection_id || conn.to_item_id;
+          if (!placement) break;
           (r.illuminates || []).forEach((lit) => {
-            const edgeId = `illum:${cid}:${lit}`;
+            const edgeId = `illum:${light}:${lit}`;
             if (r.op === 'illuminate') {
-              if (!conn.illuminates!.includes(lit)) {
-                conn.illuminates!.push(lit);
+              if (!effectiveIlluminates(light, { ...input, placements, connections }).includes(lit)) {
+                placement.illuminates!.push(lit);
                 markAdded(lit);
                 out.addedEdges.add(edgeId);
               }

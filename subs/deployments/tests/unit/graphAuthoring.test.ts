@@ -8,12 +8,14 @@ import { deriveGraph, type GraphInput } from '../../src/lib/graphDerivation';
 import { layoutGraph } from '../../src/lib/graphLayout';
 import {
   canReceive,
-  connectionPoweringLight,
+  computeGaps,
   decorateNodes,
+  effectiveIlluminates,
   filterToZone,
   freeFemalePorts,
   itemZone,
   itemsInUse,
+  placementOf,
   targetPortFor,
   zoneSummary,
 } from '../../src/lib/graphPorts';
@@ -90,15 +92,43 @@ describe('port availability and authoring flags', () => {
     expect(targetPortFor(input.items.LONE)).toBe('Male_1');
   });
 
-  it('finds the connection that holds a light\'s illuminates list', () => {
-    expect(connectionPoweringLight('LIGHT', input)!.connection_id).toBe('c2');
+  it('reads a light\'s illuminates as the union of its placement list and legacy connection list (#695)', () => {
+    expect(effectiveIlluminates('LIGHT', input)).toEqual(['PROP']); // legacy only (c2)
+    const mixed: GraphInput = {
+      ...input,
+      placements: input.placements.map((p) => (p.item_id === 'LIGHT' ? { ...p, illuminates: ['LONE', 'PROP'] } : p)),
+    };
+    expect(effectiveIlluminates('LIGHT', mixed)).toEqual(['LONE', 'PROP']); // de-duplicated
+    expect(effectiveIlluminates('PROP', mixed)).toEqual([]);
+  });
+
+  it('draws the illuminates edge from the placement alone — no power connection needed', () => {
+    const unwired: GraphInput = {
+      ...input,
+      connections: input.connections.filter((c) => c.to_item_id !== 'LIGHT'),
+      placements: input.placements.map((p) => (p.item_id === 'LIGHT' ? { ...p, illuminates: ['PROP'] } : p)),
+    };
+    const g = deriveGraph(unwired);
+    expect(g.edges.filter((e) => e.data!.kind === 'illuminates').map((e) => e.id)).toEqual(['illum:LIGHT:PROP']);
+    expect(g.nodes.find((n) => n.id === 'LIGHT')!.data.litCount).toBe(1);
+    expect(placementOf('LIGHT', unwired)!.placement_id).toBe('p-LIGHT');
   });
 
   it('only lights can illuminate and only decorations can be lit', () => {
     const nodes = decorateNodes(deriveGraph(input).nodes, input, true);
     const f = (id: string) => nodes.find((n) => n.id === id)!.data;
     expect([f('LIGHT').canIlluminate, f('LONE').canIlluminate, f('CORD').canIlluminate]).toEqual([true, false, false]);
+    // A declared light can be given illuminates before it is wired (#695): the placement, not the connection, is the anchor.
+    const unwired: GraphInput = { ...input, connections: [] };
+    const nodes2 = decorateNodes(deriveGraph(unwired).nodes, unwired, true);
+    expect(nodes2.find((n) => n.id === 'LIGHT')!.data.canIlluminate).toBe(true);
     expect([f('PROP').canBeLit, f('LONE').canBeLit, f('CORD').canBeLit, f('LIGHT').canBeLit]).toEqual([true, true, false, false]);
+  });
+
+  it('Declare mode turns every wiring handle off but keeps the nodes editable (#695)', () => {
+    const nodes = decorateNodes(deriveGraph(input).nodes, input, true, false);
+    expect(nodes.every((n) => !n.data.canSource && !n.data.canTarget && !n.data.canIlluminate && !n.data.canBeLit)).toBe(true);
+    expect(nodes.every((n) => n.data.kind === 'placeholder' || n.data.editable)).toBe(true);
   });
 
   it('offers no authoring handles when not editable', () => {
@@ -190,12 +220,74 @@ describe('per-zone scoping', () => {
     expect(deriveGraph(filterToZone(input, 'BY', ['CORD_NEW'])).nodes.some((n) => n.id === 'CORD_NEW')).toBe(true);
   });
 
-  it('counts unwired only for declared items that can take power — never static props', () => {
-    expect(zoneSummary(input, 'FY')).toEqual({ items: 4, unwired: 2 }); // ghost + loose
-    expect(zoneSummary(input, 'BY')).toEqual({ items: 1, unwired: 0 }); // a static prop can never be wired
+  it('counts items to wire only for declared items that can take power — never static props', () => {
+    expect(zoneSummary(input, 'FY')).toEqual({ items: 4, toWire: 2 }); // ghost + loose
+    expect(zoneSummary(input, 'BY')).toEqual({ items: 1, toWire: 0 }); // a static prop can never be wired
+  });
+
+  it('the zone chip counts both gap kinds (unwired + unassigned spotlight)', () => {
+    const withSpot: GraphInput = { ...input, placements: [...input.placements, { item_id: 'SPOT_FY', zone_code: 'FY', placement_id: 'p4' }], connections: input.connections.map((c) => ({ ...c, illuminates: [] })) };
+    // ghost + loose not wired, spotlight wired but lights nothing
+    expect(zoneSummary(withSpot, 'FY').toWire).toBe(3);
   });
 
   it('treats an accessory wired in any zone as in use', () => {
     expect([...itemsInUse(input)].sort()).toEqual(['CORD_FY', 'GHOST', 'LOOSE_FY', 'RECEP', 'SKULL_BY', 'SPOT_FY']);
+  });
+});
+
+describe('computeGaps (#695)', () => {
+  const base = (): GraphInput => ({
+    zones: { FY },
+    items: {
+      RECEP: { id: 'RECEP', female_ends: 2 },
+      CORD: { id: 'CORD', class: 'Accessory', class_type: 'Cord', male_ends: 1, female_ends: 2 },
+      SPOT: { id: 'SPOT', class: 'Light', class_type: 'Spot Light', power_inlet: true },
+      STRING: { id: 'STRING', class: 'Light', class_type: 'String Light', male_ends: 1 },
+      INFL: { id: 'INFL', class: 'Decoration', class_type: 'Inflatable', male_ends: 1 },
+      SKULL: { id: 'SKULL', class: 'Decoration', class_type: 'Static Prop' },
+    },
+    connections: [],
+    placements: ['SPOT', 'STRING', 'INFL', 'SKULL'].map((id) => ({ item_id: id, zone_code: 'FY', placement_id: `p-${id}` })),
+  });
+
+  it('flags powered-capable declared items with no path, and unassigned spotlights; never static props or string lights for assignment', () => {
+    const g = computeGaps(base());
+    expect(g.notWired.sort()).toEqual(['INFL', 'SPOT', 'STRING']);
+    expect(g.notAssigned).toEqual(['SPOT']);
+  });
+
+  it('a path through a cord to an outlet clears "not yet wired"', () => {
+    const input = base();
+    input.connections = [
+      { connection_id: 'c1', from_item_id: 'RECEP', from_port: 'Female_1', to_item_id: 'CORD', to_port: 'Male_1', zone_code: 'FY' },
+      { connection_id: 'c2', from_item_id: 'CORD', from_port: 'Female_1', to_item_id: 'INFL', to_port: 'Male_1', zone_code: 'FY' },
+    ];
+    expect(computeGaps(input).notWired.sort()).toEqual(['SPOT', 'STRING']);
+  });
+
+  it('a connection from a dead-end cord (no path to an outlet) still leaves the item not wired', () => {
+    const input = base();
+    input.connections = [{ connection_id: 'c2', from_item_id: 'CORD', from_port: 'Female_1', to_item_id: 'INFL', to_port: 'Male_1', zone_code: 'FY' }];
+    expect(computeGaps(input).notWired).toContain('INFL');
+  });
+
+  it('assigning (placement list, legacy connection list) clears "not yet assigned", independent of wiring order', () => {
+    const viaPlacement = base();
+    viaPlacement.placements = viaPlacement.placements.map((p) => (p.item_id === 'SPOT' ? { ...p, illuminates: ['SKULL'] } : p));
+    expect(computeGaps(viaPlacement).notAssigned).toEqual([]);
+    expect(computeGaps(viaPlacement).notWired).toContain('SPOT'); // assigned but still not wired: separate gap
+    const viaLegacy = base();
+    viaLegacy.connections = [{ connection_id: 'c9', from_item_id: 'RECEP', from_port: 'Female_1', to_item_id: 'SPOT', to_port: 'Power_Inlet', zone_code: 'FY', illuminates: ['SKULL'] }];
+    expect(computeGaps(viaLegacy).notAssigned).toEqual([]);
+  });
+
+  it('removed declarations and removed connections are ignored', () => {
+    const input = base();
+    input.placements = input.placements.map((p) => (p.item_id === 'INFL' ? { ...p, placement_type: 'removal' as const } : p));
+    expect(computeGaps(input).notWired).not.toContain('INFL');
+    const wired = base();
+    wired.connections = [{ connection_id: 'c1', from_item_id: 'RECEP', from_port: 'Female_1', to_item_id: 'INFL', to_port: 'Male_1', zone_code: 'FY', connection_type: 'removal' }];
+    expect(computeGaps(wired).notWired).toContain('INFL');
   });
 });

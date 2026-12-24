@@ -35,7 +35,7 @@ interface EnrichedZone {
   zone_name?: string;
   items: EnrichedItem[];
   connectionCount: number;
-  unwired: number;
+  toWire: number;
 }
 
 /**
@@ -62,7 +62,7 @@ function buildZones(graph: GraphInput): EnrichedZone[] {
       zone_name: zone.zone_name,
       items,
       connectionCount: conns.length,
-      unwired: zoneSummary(graph, zone.zone_code).unwired,
+      toWire: zoneSummary(graph, zone.zone_code).toWire,
     };
   });
 }
@@ -218,7 +218,7 @@ export default function CompletePage() {
   const completeClosed = !isFlowOpen(metadata.status, 'complete');
   const totalItems = zones.reduce((sum, z) => sum + z.items.length, 0);
   const totalConnections = zones.reduce((sum, z) => sum + z.connectionCount, 0);
-  const totalUnwired = zones.reduce((sum, z) => sum + z.unwired, 0);
+  const totalToWire = zones.reduce((sum, z) => sum + z.toWire, 0);
   const unresolvedCount = summary?.unresolved ?? 0;
   const byClass: Record<string, number> = {};
   zones.forEach((z) => z.items.forEach((i) => (byClass[i.class || 'Other'] = (byClass[i.class || 'Other'] || 0) + 1)));
@@ -241,7 +241,7 @@ export default function CompletePage() {
         {[
           { label: 'Items Deployed', value: totalItems },
           { label: 'Connections', value: totalConnections },
-          { label: 'Still unwired', value: totalUnwired },
+          { label: 'Still to wire', value: totalToWire },
           { label: 'Zones', value: zones.length },
         ].map((s) => (
           <Card key={s.label}>
@@ -302,7 +302,7 @@ export default function CompletePage() {
               <h2 className="text-lg font-semibold text-foreground">{label}</h2>
               <div className="text-sm text-default-500">
                 {zone.items.length} items · {zone.connectionCount} connections
-                {zone.unwired > 0 ? ` · ${zone.unwired} unwired` : ''}
+                {zone.toWire > 0 ? ` · ${zone.toWire} to wire` : ''}
               </div>
             </div>
 

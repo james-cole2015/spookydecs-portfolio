@@ -215,3 +215,32 @@ describe('deriveGraph — retired items (#706)', () => {
     expect(edges).toHaveLength(2);
   });
 });
+
+describe('illuminates dual-read (#695)', () => {
+  const input = baseInput({
+    items: {
+      SPOT: { id: 'SPOT', class: 'Light', class_type: 'Spot Light', power_inlet: true },
+      A: { id: 'A', class: 'Decoration', class_type: 'Static Prop' },
+      B: { id: 'B', class: 'Decoration', class_type: 'Static Prop' },
+      C: { id: 'C', class: 'Decoration', class_type: 'Static Prop' },
+    },
+    placements: [
+      { placement_id: 'p1', item_id: 'SPOT', zone_code: 'FY', illuminates: ['A', 'B'] },
+      { placement_id: 'p2', item_id: 'A', zone_code: 'FY' },
+      { placement_id: 'p3', item_id: 'B', zone_code: 'FY' },
+      { placement_id: 'p4', item_id: 'C', zone_code: 'FY' },
+    ],
+    connections: [
+      { connection_id: 'c1', from_item_id: 'REC-FY-001', from_port: 'Female_1', to_item_id: 'SPOT', to_port: 'Power_Inlet', zone_code: 'FY', illuminates: ['B', 'C'] },
+    ],
+  });
+
+  it('draws one edge per unique target across the placement list and the legacy connection list', () => {
+    const ids = deriveGraph(input).edges.filter((e) => e.data?.kind === 'illuminates').map((e) => e.id).sort();
+    expect(ids).toEqual(['illum:SPOT:A', 'illum:SPOT:B', 'illum:SPOT:C']);
+  });
+
+  it('counts the union on the light node', () => {
+    expect(deriveGraph(input).nodes.find((n) => n.id === 'SPOT')!.data.litCount).toBe(3);
+  });
+});
