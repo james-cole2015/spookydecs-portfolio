@@ -1072,6 +1072,42 @@ async function main() {
       assert(after.has(item.id), `resume item ${item.id} absent from the FY set`);
     }, { critical: true });
 
+    // ── 13.5 (#776) ──────────────────────────────────────────────────────────
+    await phase(13.5, 'Loose Ready staging (#776) — stage, split, packed rejected, placement advances', async () => {
+      const before = await api('GET', `/deployments/${DEPLOYMENT_ID}/stage`);
+      assertStatus(before, 200, 'GET /stage');
+      const ready = before.data.loose_ready_items || [];
+      if (ready.length < 2) {
+        throw new FixtureMissing(`need 2 loose Ready packable items for ${ARGS.season} (found ${ready.length}) — #776 leg unverified`);
+      }
+      const [a, b] = ready;
+      for (const it of [a, b]) {
+        await remember(it.id);
+        assertEq(await itemStatus(it.id), 'Ready', `${it.id} starts Ready`);
+      }
+      const res = await api('POST', `/deployments/${DEPLOYMENT_ID}/stage`, { item_ids: [a.id, b.id] });
+      assertStatus(res, 200, 'POST /stage {item_ids} (loose Ready)');
+      const after = await api('GET', `/deployments/${DEPLOYMENT_ID}/stage`);
+      const staged = (after.data.staged_loose_ready || []).map((x) => x.id);
+      for (const it of [a, b]) {
+        assert(staged.includes(it.id), `${it.id} missing from staged_loose_ready`);
+        assertEq(await itemStatus(it.id), 'Ready', `${it.id} stays Ready after staging`);
+      }
+      // A Packed (tote-resident) id is rejected per-item, not as an HTTP error.
+      const packedId = stagedPool[0];
+      assert(packedId, 'no Packed pool item for the rejection check');
+      const bad = await api('POST', `/deployments/${DEPLOYMENT_ID}/stage`, { item_ids: [packedId] });
+      assertStatus(bad, 200, 'POST /stage with a packed id');
+      assertEq(bad.data.items_failed_count, 1, 'items_failed_count for a packed id');
+      // Placement is the single writer of the PreDeployment flip.
+      const pl = await api('POST', `/deployments/${DEPLOYMENT_ID}/placements`, {
+        zone_code: S.connZone, item_id: a.id, notes: 'pre-season gate — loose Ready (#776)',
+      });
+      assert(pl.status === 200 || pl.status === 201, `POST /placements (loose Ready): ${pl.status} ${JSON.stringify(pl.body)?.slice(0, 160)}`);
+      assertEq(await itemStatus(a.id), 'PreDeployment', `placed loose Ready ${a.id} status`);
+      S.looseUnused = b.id; // staged, never placed: resolved not_deployed at Complete (phase 14)
+    });
+
     // ── 14 ───────────────────────────────────────────────────────────────────
     const deployedIds = await phase(14, 'Complete — status completed, items Deployed', async () => {
       const preGraph = await fetchGraph();
@@ -1111,6 +1147,19 @@ async function main() {
       }
       return ids;
     }, { critical: true });
+
+    // ── 14.1 (#776 / #753) ───────────────────────────────────────────────────
+    await phase(14.1, 'Loose Ready after Complete (#776) — unused item back to Ready, STAGING kept; stage now locked (#753)', async () => {
+      if (!S.looseUnused) throw new FixtureMissing('no unused loose Ready item from phase 13.5');
+      const res = await api('GET', `/items/${S.looseUnused}`);
+      const item = res.data ?? res.body;
+      assertEq(item.status, 'Ready', `unused loose item ${S.looseUnused} status after Complete`);
+      assertEq(item.storage_data?.is_stored, false, 'is_stored after Complete');
+      assert(stagedItemIds(S.looseUnused) !== null, `STAGING-${S.looseUnused} record was removed by Complete`);
+      const locked = await api('POST', `/deployments/${DEPLOYMENT_ID}/stage`, { item_ids: [S.looseUnused] });
+      assertStatus(locked, 409, 'POST /stage on a completed deployment');
+      assertEq(locked.body?.details?.code ?? locked.body?.error?.code ?? locked.body?.code, 'DEPLOYMENT_LOCKED', '409 code');
+    });
 
     // ── 15 ───────────────────────────────────────────────────────────────────
     await phase(15, 'Teardown ordering — start requires completed, complete requires no Deployed', async () => {
