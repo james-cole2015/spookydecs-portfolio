@@ -856,6 +856,28 @@ async function main() {
       assert(/zone/i.test(JSON.stringify(res.body)), `rejected for the wrong reason: ${JSON.stringify(res.body)?.slice(0, 160)}`);
     });
 
+    // ── 11.4 ─────────────────────────────────────────────────────────────────
+    await phase(11.4, 'Staged guard (#626) — placing an unstaged Decoration is rejected 409 not_staged', async () => {
+      const pool = [...(staging.non_packable_items || []), ...(staging.loose_ready_items || [])]
+        .filter((x) => x.id !== looseItem?.id && (x.class ?? x.item_class ?? 'Decoration') === 'Decoration');
+      let target = null;
+      for (const c of pool) {
+        if (stagedItemIds(c.id) === null) { target = c; break; }
+      }
+      if (!target) throw new FixtureMissing(`no unstaged ${ARGS.season} Decoration to test the staged guard (#626)`);
+      await remember(target.id);
+      const before = await itemStatus(target.id);
+      const res = await api('POST', `/deployments/${DEPLOYMENT_ID}/placements`, {
+        zone_code: S.connZone, item_id: target.id, notes: 'pre-season gate — staged guard',
+      });
+      assertStatus(res, 409, 'POST /placements for an unstaged Decoration');
+      assertEq(res.body?.details?.reason, 'not_staged', '409 details.reason');
+      assertEq(await itemStatus(target.id), before, `unstaged item ${target.id} status unchanged`);
+      const graph = await fetchGraph();
+      assert(!(graph.placements || []).some((p) => p.item_id === target.id),
+        `a PLACEMENT was written for unstaged ${target.id}`);
+    });
+
     // ── 12 ───────────────────────────────────────────────────────────────────
     await phase(12, 'Sessions retired — the session routes are gone from API Gateway', async () => {
       // The API Gateway resources are deleted (#640): the gateway answers 403/404 itself,
