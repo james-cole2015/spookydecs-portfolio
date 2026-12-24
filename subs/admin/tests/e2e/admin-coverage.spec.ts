@@ -62,8 +62,10 @@ test('admin: dashboard renders live stats; About renders; unknown routes fall ba
   });
 
   await test.step('Iris panel renders its prompt box (chat itself is an agentic GAP)', async () => {
-    await page.getByRole('button', { name: /Iris Assistant/ }).click();
+    // #730: the prompt box + suggestion chips are an always-visible command bar; the header toggles the transcript.
     await expect(page.getByPlaceholder('Ask Iris anything...')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'What needs repair?' })).toBeVisible();
+    await page.getByRole('button', { name: /Iris Assistant/ }).click();
     await expect(page.getByText('Welcome! Ask me anything about your SpookyDecs inventory.')).toBeVisible();
   });
 

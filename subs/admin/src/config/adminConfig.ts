@@ -48,13 +48,26 @@ export interface Subdomain {
   internalRoute?: string;
   /** Render as a "Coming Soon" placeholder regardless of URL. */
   placeholder?: boolean;
+  /** System Map group (subs only; tools have none). */
+  group?: SubdomainGroup;
 }
+
+export type SubdomainGroup = 'plan-build' | 'inventory' | 'run' | 'system';
+
+/** System Map groups, in display order (#730, per the approved mockup). */
+export const SUBDOMAIN_GROUPS: { id: SubdomainGroup; label: string }[] = [
+  { id: 'plan-build', label: 'Plan & build' },
+  { id: 'inventory', label: 'Inventory' },
+  { id: 'run', label: 'Run' },
+  { id: 'system', label: 'System' },
+];
 
 /** Dashboard tiles: 'sub' entries form the System Map, 'tool' entries the Tools section. */
 export const SUBDOMAINS: Subdomain[] = [
   {
     id: 'ideas',
     kind: 'sub',
+    group: 'plan-build',
     title: 'Ideas',
     description: 'Brainstorm and plan future decoration projects and seasonal themes.',
     urlKey: 'ideas',
@@ -63,6 +76,7 @@ export const SUBDOMAINS: Subdomain[] = [
   {
     id: 'items',
     kind: 'sub',
+    group: 'inventory',
     title: 'Items',
     description: 'Manage your decoration, light, and accessory inventory.',
     urlKey: 'items',
@@ -72,6 +86,7 @@ export const SUBDOMAINS: Subdomain[] = [
   {
     id: 'storage',
     kind: 'sub',
+    group: 'inventory',
     title: 'Storage',
     description: 'Organize totes, bins, and storage locations across shed and garage.',
     urlKey: 'storage',
@@ -80,6 +95,7 @@ export const SUBDOMAINS: Subdomain[] = [
   {
     id: 'deployments',
     kind: 'sub',
+    group: 'run',
     title: 'Deployments',
     description: "Track what's out and when for each holiday season.",
     urlKey: 'deployments',
@@ -88,6 +104,7 @@ export const SUBDOMAINS: Subdomain[] = [
   {
     id: 'finance',
     kind: 'sub',
+    group: 'system',
     title: 'Finance',
     description: 'Track costs, receipts, and spending across all seasons.',
     urlKey: 'finance',
@@ -96,6 +113,7 @@ export const SUBDOMAINS: Subdomain[] = [
   {
     id: 'maintenance',
     kind: 'sub',
+    group: 'plan-build',
     title: 'Maintenance',
     description: 'Schedule repairs, inspections, and maintenance tasks for your items.',
     urlKey: 'maintenance',
@@ -104,6 +122,7 @@ export const SUBDOMAINS: Subdomain[] = [
   {
     id: 'workbench',
     kind: 'sub',
+    group: 'plan-build',
     title: 'Workbench',
     description: 'Project workspace for repairs, modifications, and custom builds.',
     urlKey: 'workbench',
@@ -112,6 +131,7 @@ export const SUBDOMAINS: Subdomain[] = [
   {
     id: 'images',
     kind: 'sub',
+    group: 'inventory',
     title: 'Images',
     description: 'Visual catalog and documentation for all items.',
     urlKey: 'images',
@@ -120,6 +140,7 @@ export const SUBDOMAINS: Subdomain[] = [
   {
     id: 'gallery',
     kind: 'sub',
+    group: 'run',
     title: 'Gallery',
     description: 'Gallery of Previous Displays, Community Displays, and Project Builds.',
     urlKey: 'gallery',
@@ -128,6 +149,7 @@ export const SUBDOMAINS: Subdomain[] = [
   {
     id: 'audit',
     kind: 'sub',
+    group: 'system',
     title: 'Audit',
     description: 'Review system logs, changes, and activity across all subdomains.',
     urlKey: 'audit',
@@ -136,6 +158,7 @@ export const SUBDOMAINS: Subdomain[] = [
   {
     id: 'inspector',
     kind: 'sub',
+    group: 'system',
     title: 'Inspector',
     description: 'Data quality checks to identify and correct data integrity issues.',
     urlKey: 'inspector',
@@ -144,6 +167,7 @@ export const SUBDOMAINS: Subdomain[] = [
   {
     id: 'tracker',
     kind: 'sub',
+    group: 'system',
     title: 'Tracker',
     description: 'Manage epics, issues, and tasks for the SpookyDecs project.',
     urlKey: 'tracker',
