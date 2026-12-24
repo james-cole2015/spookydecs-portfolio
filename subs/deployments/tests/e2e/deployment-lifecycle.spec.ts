@@ -136,6 +136,9 @@ test('deployment lifecycle: builder → staging → declare + connect → comple
   });
 
   await test.step('Connect — drag the zone outlet onto the declared item', async () => {
+    // #695: wiring handles only exist in Wire mode (Declare is the default).
+    await page.goto(`/builder/${deploymentId}?zone=${ZONE}&mode=wire`);
+    await expect(page.getByTestId('graph-mode-wire')).toBeVisible();
     const graph = await api('GET', `/deployments/${deploymentId}/graph`);
     const outletId: string = graph.data?.zones?.[ZONE]?.receptacle_ids?.[0];
     expect(outletId, 'zone has a receptacle').toBeTruthy();
