@@ -18,55 +18,44 @@ test('admin: dashboard renders live stats; About renders; unknown routes fall ba
   const wb = (await api('GET', '/stats/workbench')).data;
 
   await page.goto('/');
-  await expect(page.getByText('SpookyDecs Admin').first()).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Admin', exact: true })).toBeVisible();
 
-  await test.step('Action Center — Inspector tiles match the inspector stats API', async () => {
-    const section = page.locator('section').filter({ hasText: 'Inspector' }).first();
-    await expect(section.getByText('Data quality and readiness')).toBeVisible();
-    const open = section.locator('div').filter({ has: page.getByText('Open', { exact: true }) }).filter({ hasText: /^\d+Open$/ }).first();
-    await expect(open).toContainText(String(inspector?.data?.total_open ?? inspector?.total_open ?? 0));
+  const kpi = (panel: ReturnType<typeof page.locator>, label: string) =>
+    panel.locator('dl > div').filter({ has: page.getByText(label, { exact: true }) }).locator('dd');
+
+  await test.step('Inspector panel — KPIs match the inspector stats API', async () => {
+    const panel = page.locator('div').filter({ hasText: 'Data quality and readiness' }).filter({ hasText: 'View violations' }).last();
+    await expect(panel.getByText('Data quality and readiness')).toBeVisible();
+    await expect(kpi(panel, 'Open')).toHaveText(String(inspector?.data?.total_open ?? inspector?.total_open ?? 0));
+    for (const l of ['Unanalyzed', 'Auto-resolved', 'Dismissed']) await expect(kpi(panel, l)).toBeVisible();
   });
 
-  await test.step('Action Center — Workbench section shows the current season and its three counters; no season filter', async () => {
-    await expect(page.getByText('Workbench').first()).toBeVisible();
-    for (const label of ['Active', 'Scheduled', 'Overdue · all seasons']) await expect(page.getByText(label, { exact: true }).first()).toBeVisible();
-    await expect(page.getByText('Completed (90d)')).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Halloween' })).toHaveCount(0);
+  await test.step('Workbench panel — season toggle (Off-season | Halloween | Christmas); Overdue/Critical match the overdue-summary API', async () => {
+    const sum = (await api('GET', '/admin/maintenance-records/overdue-summary')).data;
+    const d = sum?.data ?? sum;
+    const panel = page.locator('div').filter({ hasText: 'Project stats by season' }).filter({ hasText: 'View workbench' }).last();
+    for (const t of ['Off-season', 'Halloween', 'Christmas']) await expect(panel.getByRole('tab', { name: t })).toBeVisible();
+    await panel.getByRole('tab', { name: 'Off-season' }).click();
+    for (const l of ['Builds', 'Repairs', 'Critical Repairs', 'Overdue']) await expect(kpi(panel, l)).toBeVisible();
+    await expect(kpi(panel, 'Overdue')).toHaveText(String(d.records.count));
+    await expect(kpi(panel, 'Critical Repairs')).toHaveText(String(d.critical_repairs.records));
+    await panel.getByRole('tab', { name: 'Halloween' }).click();
+    for (const l of ['Critical Repairs', 'Staged Items', 'Unstaged Totes', 'Days Remaining']) await expect(kpi(panel, l)).toBeVisible();
     expect(wb, 'workbench stats resolved').toBeTruthy();
   });
 
-  await test.step('Action Center — Maintenance section: two stats match the overdue-summary API; Overdue tile is all-seasons', async () => {
-    const sum = (await api('GET', '/admin/maintenance-records/overdue-summary')).data;
-    const d = sum?.data ?? sum;
-    const section = page.locator('section').filter({ hasText: 'Work needing action' }).first();
-    await expect(section).toBeVisible();
-    await expect(section).not.toContainText('Inspector');
-    await expect(section.getByText('Overdue records', { exact: true })).toBeVisible();
-    await expect(section.getByText('Critical repairs', { exact: true })).toBeVisible();
-    await expect(section.getByText('Items with overdue', { exact: false })).toHaveCount(0);
-    await expect(section.locator('dd').nth(0)).toHaveText(String(d.records.count));
-    await expect(section.locator('dd').nth(1)).toHaveText(String(d.critical_repairs.records));
-    const wbSection = page.locator('section').filter({ hasText: 'Overdue · all seasons' }).first();
-    const tile = wbSection.locator('div').filter({ hasText: /^\d+Overdue · all seasons$/ }).first();
-    await expect(tile).toContainText(String(d.records.count));
-    await expect(page.getByRole('link', { name: /View overdue/ })).toHaveCount(0);
-    if (d.records.count === 0) await expect(wbSection.getByText('No overdue work')).toBeVisible();
-  });
-
   await test.step('System Map — a tile per sub; Items shows the live total from /stats/items', async () => {
-    await expect(page.getByRole('heading', { name: 'System Map' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'System map' })).toBeVisible();
     for (const t of ['Ideas', 'Items', 'Storage', 'Deployments']) await expect(page.getByRole('heading', { name: t, exact: true })).toBeVisible();
     const total = (await api('GET', '/stats/items')).data?.total_items ?? (await api('GET', '/stats/items')).body?.data?.total_items;
-    await expect(page.getByText(`${total} total items`)).toBeVisible();
+    await expect(page.getByText(`${Number(total).toLocaleString('en-US')} items`)).toBeVisible();
     await expect(page.getByText(/Something went wrong|Failed to load/i)).toHaveCount(0);
   });
 
   await test.step('Iris panel renders its prompt box (chat itself is an agentic GAP)', async () => {
     // #730: the prompt box + suggestion chips are an always-visible command bar; the header toggles the transcript.
-    await expect(page.getByPlaceholder('Ask Iris anything...')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'What needs repair?' })).toBeVisible();
-    await page.getByRole('button', { name: /Iris Assistant/ }).click();
-    await expect(page.getByText('Welcome! Ask me anything about your SpookyDecs inventory.')).toBeVisible();
+    await expect(page.getByPlaceholder('Ask Iris about your inventory…')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'What needs repair before October?' })).toBeVisible();
   });
 
   await test.step('About page renders; an unknown route redirects to the dashboard', async () => {
@@ -74,7 +63,7 @@ test('admin: dashboard renders live stats; About renders; unknown routes fall ba
     await expect(page.getByText(/Technical Stack/i).first()).toBeVisible();
     await page.goto('/no-such-page');
     await expect(page).toHaveURL(/\/$/);
-    await expect(page.getByText('System Map')).toBeVisible();
+    await expect(page.getByText('System map')).toBeVisible();
   });
 });
 

@@ -7,8 +7,9 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Chip } from '@heroui/react';
-import { SubTile, ToolTile, Typography, isDemoEnv } from '@spookydecs/ui';
+import { isDemoEnv } from '@spookydecs/ui';
 import {
+  ArrowUpRight,
   Boxes,
   Camera,
   ClipboardCheck,
@@ -27,10 +28,12 @@ import {
   Wrench,
   type LucideIcon,
 } from 'lucide-react';
+import { ToolRow } from './ToolRow';
 import { calculateSystemHealth, fetchSubStats, getSubdomainUrls } from '../api/adminApi';
 import {
   SUBDOMAINS,
   SUBDOMAIN_GROUPS,
+  SYSTEM_MAP_ORDER,
   type SubStats,
   type Subdomain,
   type SubdomainUrls,
@@ -75,16 +78,15 @@ export function SystemMap() {
 
   const tools = SUBDOMAINS.filter((s) => s.kind === 'tool' && !(s.id === 'validation' && isDemoEnv()));
   const subs = SUBDOMAINS.filter((s) => s.kind === 'sub');
+  const rank = (id: string) => SYSTEM_MAP_ORDER.indexOf(id);
 
   return (
     <>
-      <section className="mt-6">
-        <Typography type="h4" className="mb-4">
-          Run inside this app
-        </Typography>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <section>
+        <SectionLabel title="Tools" aside="Run inside this app" />
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
           {tools.map((tool) => (
-            <ToolTile
+            <ToolRow
               key={tool.id}
               Icon={TOOL_ICONS[tool.id] ?? PlugZap}
               title={tool.title}
@@ -95,35 +97,31 @@ export function SystemMap() {
           ))}
         </div>
       </section>
-      <section className="mt-8">
-        <Typography type="h4" className="mb-4">
-          System Map
-        </Typography>
-        <div className="flex flex-col gap-6">
+      <section>
+        <SectionLabel title="System map" aside="Opens each subdomain" />
+        <div className="flex flex-col gap-3.5">
           {SUBDOMAIN_GROUPS.map((group) => {
-            const members = subs.filter((s) => s.group === group.id);
+            const members = subs.filter((s) => s.group === group.id).sort((x, y) => rank(x.id) - rank(y.id));
             if (members.length === 0) return null;
             return (
-              <div key={group.id}>
-                <Typography type="h4" className="mb-3 text-default-500">
-                  {group.label}
-                </Typography>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <div key={group.id} className="grid grid-cols-1 items-start gap-1.5 sm:grid-cols-[110px_minmax(0,1fr)] sm:gap-3">
+                <h3 className="text-tiny font-medium text-default-500 sm:pt-3">{group.label}</h3>
+                <div className="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(200px,100%),1fr))] gap-2.5">
                   {members.map((sub) => {
                     const url = sub.urlKey ? urls?.[sub.urlKey] || '' : '';
                     const st = sub.statsKey ? stats[sub.statsKey] : undefined;
                     return (
-                      <SubTile
+                      <SubCard
                         key={sub.id}
                         Icon={SUB_ICONS[sub.id] ?? Boxes}
                         title={sub.title}
-                        description={sub.description}
+                        description={sub.shortDescription ?? sub.description}
                         href={url || undefined}
                         disabled={sub.placeholder || !url}
                         status={
-                          st && st.total_items !== undefined ? (
-                            <p className="text-small text-default-600">{st.total_items} total items</p>
-                          ) : undefined
+                          st && st.total_items !== undefined
+                            ? `${Number(st.total_items).toLocaleString('en-US')} items`
+                            : undefined
                         }
                       />
                     );
@@ -135,6 +133,75 @@ export function SystemMap() {
         </div>
       </section>
     </>
+  );
+}
+
+/** Small uppercase section label with a right-aligned aside (mockup `.r-h`). */
+function SectionLabel({ title, aside }: { title: string; aside: string }) {
+  return (
+    <div className="mb-3 flex items-baseline justify-between">
+      <h2 className="text-small font-semibold uppercase tracking-wider text-default-500">{title}</h2>
+      <span className="text-tiny text-default-500">{aside}</span>
+    </div>
+  );
+}
+
+/**
+ * Compact System Map card: icon tile + title + optional status slot + arrow, short
+ * description beneath. Links out to the sub (hostname as the native tooltip); an
+ * inactive card (no URL / placeholder) is dimmed and not a link. Status slot is
+ * left empty unless data exists (live status is #731).
+ */
+function SubCard({
+  Icon,
+  title,
+  description,
+  href,
+  disabled,
+  status,
+}: {
+  Icon: LucideIcon;
+  title: string;
+  description: string;
+  href?: string;
+  disabled?: boolean;
+  status?: string;
+}) {
+  const inactive = disabled || !href;
+  const host = (() => {
+    try {
+      return href ? new URL(href).hostname : undefined;
+    } catch {
+      return undefined;
+    }
+  })();
+  const cls =
+    'group flex min-w-0 flex-col gap-1 rounded-large border border-divider bg-content1 px-3.5 py-3 ' +
+    (inactive ? 'opacity-60' : 'transition-colors hover:border-default-300');
+  const body = (
+    <>
+      <div className="flex items-center gap-2">
+        <span
+          className={`grid h-[26px] w-[26px] flex-none place-items-center rounded-[7px] border border-divider text-default-600 ${
+            inactive ? '' : 'group-hover:border-primary group-hover:text-primary'
+          }`}
+        >
+          <Icon size={16} aria-hidden="true" />
+        </span>
+        <h4 className="whitespace-nowrap text-small font-semibold text-foreground">{title}</h4>
+        <span className="flex-1" />
+        {status && <span className="whitespace-nowrap text-[11px] tabular-nums text-default-600">{status}</span>}
+        {!inactive && <ArrowUpRight size={14} className="flex-none text-default-300" aria-hidden="true" />}
+      </div>
+      <p className="line-clamp-2 pl-[34px] text-tiny text-default-500">{description}</p>
+    </>
+  );
+  return inactive ? (
+    <div className={cls}>{body}</div>
+  ) : (
+    <a href={href} target="_blank" rel="noopener noreferrer" title={host} className={cls}>
+      {body}
+    </a>
   );
 }
 
