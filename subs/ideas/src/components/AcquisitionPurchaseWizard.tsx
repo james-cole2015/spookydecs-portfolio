@@ -33,7 +33,11 @@ import {
   Link,
 } from '@heroui/react';
 import { Wand2 } from 'lucide-react';
-import { usePhotoUpload, DeploymentIntakePrompt } from '@spookydecs/ui';
+import {
+  usePhotoUpload, DeploymentIntakePrompt, useConfig, useAuth, useActiveDeployments,
+  decidePackModeForCreate, lookupActiveDeployments, NO_DEPLOYMENT_SELF_PACK_LOCATION,
+  NO_DEPLOYMENT_SELF_PACK_NOTE,
+} from '@spookydecs/ui';
 import { createItem, updateReceiptImage } from '../api/ideasApi';
 import { updateAcquisition } from '../api/acquisitionsApi';
 import {
@@ -167,6 +171,16 @@ export function AcquisitionPurchaseWizard({
   // (not just the initial prefill) so it doubles as a live completeness meter — the
   // "still needs" list shrinks as the user fills gaps. Only shown when the record was
   // enriched (complete/partial); an un-enriched manual purchase gets no banner.
+  // #694 amendment: pack-mode decision from the active-deployment lookup (review note;
+  // submit re-resolves fresh before POST /items).
+  const apiConfig = useConfig();
+  const { buildHeaders } = useAuth();
+  const reviewLookup = useActiveDeployments(acquisition.season, step === 3 || step === 2);
+  const reviewDecision = decidePackModeForCreate({
+    packMode,
+    lookup: reviewLookup.loading ? null : reviewLookup,
+  });
+
   const enrichStatus = acquisition.enrichment?.status;
   const isEnriched = enrichStatus === 'complete' || enrichStatus === 'partial';
   const fieldChecks = useMemo<Array<[string, boolean]>>(() => {
@@ -218,7 +232,7 @@ export function AcquisitionPurchaseWizard({
   // Item body mapping — mirrors BuildCompleteWizard.buildItemBody, minus build_data
   // (a purchase isn't a build) and plus the purchase provenance / vendor fields the
   // items builder.py reads (cost → vendor_metadata.cost, vendor_store, manufacturer).
-  function buildItemBody(name: string, perCost: number, perValue?: number): Record<string, unknown> {
+  function buildItemBody(name: string, perCost: number, perValue?: number, selfPack = false): Record<string, unknown> {
     const itemBody: Record<string, unknown> = {
       short_name: name,
       class: cls,
@@ -233,8 +247,11 @@ export function AcquisitionPurchaseWizard({
       vendor_store: retailer.trim(),
       manufacturer: manufacturer.trim(),
       acquisition_data: { related_acquisition_id: acquisition.acquisition_id },
-      ...packModeToStorageFlags(packMode),
-      ...(packMode === 'single' ? { tote_location: packLocation } : {}),
+      // #694 amendment: no active deployment + tote mode => self-packed unit in 'Other'.
+      ...packModeToStorageFlags(selfPack ? 'single' : packMode),
+      ...(selfPack
+        ? { tote_location: NO_DEPLOYMENT_SELF_PACK_LOCATION }
+        : packMode === 'single' ? { tote_location: packLocation } : {}),
     };
     if (cls === 'Decoration') {
       itemBody.height_length = spec.height_length || '';
@@ -301,8 +318,16 @@ export function AcquisitionPurchaseWizard({
     const per = splitEvenly(isGift ? 0 : total, n);
     const perValue = isGift ? splitEvenly(total, n) : null;
     try {
+      // #694 amendment: resolve active deployments BEFORE creating anything (one lookup per
+      // batch). Errors fail open to the existing Ready flow.
+      const decision = decidePackModeForCreate({
+        packMode,
+        lookup: await lookupActiveDeployments(apiConfig.API_ENDPOINT, buildHeaders(), acquisition.season),
+      });
       for (let i = 0; i < n; i++) {
-        const res = await createItem(buildItemBody(name, per[i], perValue ? perValue[i] : undefined));
+        const res = await createItem(
+          buildItemBody(name, per[i], perValue ? perValue[i] : undefined, decision.selfPacked),
+        );
         const itemId = res?.confirmation?.id || res?.preview?.id || res?.id;
         if (!itemId) throw new Error(`Item ${i + 1} of ${n} created but no ID returned`);
         created.push(itemId);
@@ -595,6 +620,9 @@ export function AcquisitionPurchaseWizard({
                   value={PACK_MODE_OPTIONS.find((m) => m.value === packMode)?.label ?? 'Tote-packed'}
                 />
                 {packMode === 'single' && <ReviewRow label="Pack location" value={packLocation || '—'} />}
+                {reviewDecision.selfPacked && (
+                  <p className="pt-2 text-small text-default-500">{NO_DEPLOYMENT_SELF_PACK_NOTE}</p>
+                )}
                 <ReviewRow label="Price" value={total != null ? `$${total.toFixed(2)}` : '—'} />
                 {n != null && n > 1 && total != null && (
                   <ReviewRow label="Per item" value={`$${(splitEvenly(total, n)[0]).toFixed(2)} each`} />

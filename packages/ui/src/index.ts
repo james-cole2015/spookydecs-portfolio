@@ -109,6 +109,11 @@ export {
   interpretStageResponse,
   deploymentsStagingUrl,
   resolveDeploymentsOrigin,
+  decidePackModeForCreate,
+  lookupActiveDeployments,
+  NO_DEPLOYMENT_SELF_PACK_LOCATION,
+  NO_DEPLOYMENT_SELF_PACK_NOTE,
 } from './lib/deploymentIntake';
+export type { PackDecision, PackDecisionInput, ActiveDeploymentLookup } from './lib/deploymentIntake';
 export type { IntakeDeployment, StageFailure, StageOutcome, StageResponseData } from './lib/deploymentIntake';
 export { spookyHeroUI } from './theme';
