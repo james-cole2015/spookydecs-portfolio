@@ -25,11 +25,7 @@ import { createItem, createIdea, updateIdea, updateItem, getIdeaCosts } from '..
 import { CLASS_TYPES, ITEMS_BASE_URL, type Idea } from '../config/ideasConfig';
 import { PACK_MODE_OPTIONS, STORAGE_LOCATIONS, packModeToStorageFlags } from '../config/packMode';
 import { formatDate } from '../lib/format';
-import {
-  usePhotoUpload, DeploymentIntakePrompt, useConfig, useAuth, useActiveDeployments,
-  decidePackModeForCreate, lookupActiveDeployments, NO_DEPLOYMENT_SELF_PACK_LOCATION,
-  NO_DEPLOYMENT_SELF_PACK_NOTE,
-} from '@spookydecs/ui';
+import { usePhotoUpload, DeploymentIntakePrompt } from '@spookydecs/ui';
 
 const todayIso = () => new Date().toISOString().slice(0, 10);
 
@@ -110,16 +106,6 @@ export function BuildCompleteWizard({
   const [photoState, setPhotoState] = useState<'idle' | 'saving' | 'done'>('idle');
   const [photoError, setPhotoError] = useState('');
 
-  // #694 amendment: pack-mode decision from the active-deployment lookup (review note;
-  // submit re-resolves fresh before POST /items).
-  const apiConfig = useConfig();
-  const { buildHeaders } = useAuth();
-  const reviewLookup = useActiveDeployments(idea.season, step === 3 || step === 2);
-  const reviewDecision = decidePackModeForCreate({
-    packMode,
-    lookup: reviewLookup.loading ? null : reviewLookup,
-  });
-
   const fields = useMemo(() => specFields(cls, classType), [cls, classType]);
 
   function parseUnits(): number | null {
@@ -160,7 +146,7 @@ export function BuildCompleteWizard({
     return true;
   }
 
-  function buildItemBody(name: string, selfPack = false): Record<string, unknown> {
+  function buildItemBody(name: string): Record<string, unknown> {
     const itemBody: Record<string, unknown> = {
       short_name: name,
       class: cls,
@@ -171,11 +157,8 @@ export function BuildCompleteWizard({
       general_notes: generalNotes.trim(),
       date_acquired: String(new Date().getFullYear()),
       build_data: { idea_build: true, related_idea_id: idea.id },
-      // #694 amendment: no active deployment + tote mode => self-packed unit in 'Other'.
-      ...packModeToStorageFlags(selfPack ? 'single' : packMode),
-      ...(selfPack
-        ? { tote_location: NO_DEPLOYMENT_SELF_PACK_LOCATION }
-        : packMode === 'single' ? { tote_location: packLocation } : {}),
+      ...packModeToStorageFlags(packMode),
+      ...(packMode === 'single' ? { tote_location: packLocation } : {}),
     };
     if (cls === 'Decoration') {
       itemBody.height_length = spec.height_length || '';
@@ -241,15 +224,9 @@ export function BuildCompleteWizard({
     const created: string[] = [];
     const name = shortName.trim();
     try {
-      // #694 amendment: resolve active deployments BEFORE creating anything (one lookup per
-      // batch). Errors fail open to the existing Ready flow.
-      const decision = decidePackModeForCreate({
-        packMode,
-        lookup: await lookupActiveDeployments(apiConfig.API_ENDPOINT, buildHeaders(), idea.season),
-      });
       for (let i = 0; i < n; i++) {
         const unitName = n > 1 ? `${name} #${i + 1}` : name;
-        const itemResult = await createItem(buildItemBody(unitName, decision.selfPacked));
+        const itemResult = await createItem(buildItemBody(unitName));
         const itemId =
           itemResult?.confirmation?.id || itemResult?.preview?.id || itemResult?.id;
         if (!itemId) throw new Error(`Item ${i + 1} of ${n} created but no ID returned`);
@@ -531,9 +508,6 @@ export function BuildCompleteWizard({
                   value={PACK_MODE_OPTIONS.find((m) => m.value === packMode)?.label ?? 'Tote-packed'}
                 />
                 {packMode === 'single' && <ReviewRow label="Pack location" value={packLocation || '—'} />}
-                {reviewDecision.selfPacked && (
-                  <p className="pt-2 text-small text-default-500">{NO_DEPLOYMENT_SELF_PACK_NOTE}</p>
-                )}
                 <ReviewRow label="Completion Date" value={completeDate ? formatDate(completeDate) : '—'} />
                 {hasRemainder && (
                   <ReviewRow label="Remaining Units" value={`${parseRemainderUnits() ?? '—'} (new idea)`} />
