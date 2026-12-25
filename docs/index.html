@@ -397,7 +397,7 @@
               </div>
             </div>
 
-            <div class="sub-card" data-services="DynamoDB, EventBridge" data-desc="The richest state machine in the app: a seasonal deployment moves through planning, staging, active deployment, teardown, and archival — with zones, work sessions, and item-to-power connections tracked at every step. Item status advances in lockstep as it clears each stage, giving a live read on what's actually up versus still boxed." data-deepdive-href="deep-dive-deployments.html" data-deepdive-label="See the full status lifecycle">
+            <div class="sub-card" data-services="DynamoDB, EventBridge" data-desc="The richest state machine in the app: a seasonal deployment moves through planning, staging, active deployment, teardown, and archival — with zones, declared placements, and item-to-power connections tracked at every step. Setup is declare-first: an item must be staged before it can be placed or wired, the server enforces that gate, and an archived deployment is locked against edits except for an admin amend. Item status advances in lockstep as it clears each stage, giving a live read on what's actually up versus still boxed." data-deepdive-href="deep-dive-deployments.html" data-deepdive-label="See the full status lifecycle">
               <div class="sub-header">
                 <span class="sub-icon">🎃</span>
                 <span class="sub-name">Deployments</span>
@@ -692,7 +692,7 @@
         <div class="highlight-card">
           <div class="highlight-icon">🎭</div>
           <h4 class="highlight-title">Browser-Driven E2E Testing</h4>
-          <p class="highlight-desc">Playwright drives a real browser end-to-end through the Deployments builder → staging → session → teardown flow, with authentication established programmatically instead of a manual cookie paste — the first browser-level test in the fleet, laying the pattern for other subs to adopt.</p>
+          <p class="highlight-desc">Playwright drives a real browser end-to-end through the Deployments builder → staging → declare and wire → teardown flow, with authentication established programmatically instead of a manual cookie paste — the first browser-level test in the fleet, laying the pattern for other subs to adopt.</p>
         </div>
 
       </div>
