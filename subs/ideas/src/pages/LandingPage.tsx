@@ -1,180 +1,185 @@
-// Landing hub — season cards (Considering+Planning counts) + action cards.
-import { useEffect, useState } from 'react';
+// Landing hub (#764, UC8): HeroBanner stats from one listIdeasV2() fetch, a season strip, and
+// nine ActionRows that deep-link into the list / review per the UC3 URL params.
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Card, CardBody, Chip } from '@heroui/react';
-import { Plus, Hammer, Sparkles, ShoppingCart } from 'lucide-react';
-import { PageHeader, ErrorState } from '@spookydecs/ui';
-import { listIdeas } from '../api/ideasApi';
-import { SEASONS } from '../config/ideasConfig';
-import { SeasonChip } from '../components/chips';
+import { Chip } from '@heroui/react';
+import {
+  Lightbulb,
+  Plus,
+  Hammer,
+  ClipboardList,
+  CheckCircle2,
+  Sparkles,
+  Archive,
+  ShoppingCart,
+  Image as ImageIcon,
+} from 'lucide-react';
+import { HeroBanner, ActionRow, ErrorState, LoadingState, type StatItem } from '@spookydecs/ui';
+import { listIdeasV2 } from '../api/ideasApi';
+import { pendingCount, seasonState, type Idea } from '../config/lifecycle';
 
-interface Counts {
-  active: Record<string, number | null>;
-  workbench: Record<string, number>;
-  workbenchTotal: number;
-  planningTotal: number;
+/** One constant to flip when the acquisitions sub lands (#773, UI-6). */
+export const ACQUISITIONS_HREF = '/acquisitions';
+
+export interface LandingCounts {
+  ideas: number;
+  planning: number;
+  building: number;
+  planReady: number;
+  needsPlan: number;
+  readyToComplete: number;
+  igorWaiting: number;
+  review: number;
 }
 
-const EMPTY: Counts = {
-  active: { Halloween: null, Christmas: null, Shared: null },
-  workbench: { Halloween: 0, Christmas: 0, Shared: 0 },
-  workbenchTotal: 0,
-  planningTotal: 0,
-};
+/** Derive landing counts from the list (UC8). Derived flags are read, never recomputed. */
+export function deriveCounts(ideas: Idea[]): LandingCounts {
+  const planning = ideas.filter((i) => i.status === 'Planning');
+  const building = ideas.filter((i) => i.status === 'Building');
+  return {
+    ideas: ideas.filter((i) => i.status === 'Idea').length,
+    planning: planning.length,
+    building: building.length,
+    planReady: planning.filter((i) => i.plan_ready).length,
+    needsPlan: planning.filter((i) => !i.plan_ready).length,
+    readyToComplete: building.filter((i) => i.ready_to_complete).length,
+    igorWaiting: ideas.filter((i) => pendingCount(i) > 0).length,
+    review: ideas.filter((i) => i.review_reason != null).length,
+  };
+}
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+function longDate(iso: string): string {
+  const [y, m, d] = iso.split('-').map(Number);
+  return `${MONTHS[m - 1]} ${d}, ${y}`;
+}
 
 export default function LandingPage() {
   const navigate = useNavigate();
-  const [counts, setCounts] = useState<Counts>(EMPTY);
+  const [counts, setCounts] = useState<LandingCounts | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const load = () => {
     setError(null);
-    listIdeas()
-      .then((ideas) => {
-        const next: Counts = {
-          active: {},
-          workbench: { Halloween: 0, Christmas: 0, Shared: 0 },
-          workbenchTotal: 0,
-          planningTotal: 0,
-        };
-        for (const s of SEASONS) {
-          next.active[s] = ideas.filter(
-            (i) => i.season === s && (i.status === 'Considering' || i.status === 'Planning'),
-          ).length;
-        }
-        const wb = ideas.filter((i) => i.status === 'Workbench');
-        for (const s of SEASONS) next.workbench[s] = wb.filter((i) => i.season === s).length;
-        next.workbenchTotal = wb.length;
-        next.planningTotal = ideas.filter((i) => i.status === 'Planning').length;
-        setCounts(next);
-      })
-      // Surface a real backend failure instead of silently showing empty counts —
-      // an invisible error (e.g. the IAM bug behind #513) reads as a blank landing.
+    listIdeasV2()
+      .then((ideas) => setCounts(deriveCounts(ideas)))
+      // Surface a real backend failure instead of an empty landing (#513).
       .catch((e) => setError(e instanceof Error ? e.message : 'Failed to load ideas.'));
   };
 
   useEffect(load, []);
 
-  // The card opens list?status=Workbench (#683), so it counts only active builds.
-  const { workbenchTotal: building } = counts;
-  const pipelineTotal = building;
-  const buildsDesc =
-    building > 0
-      ? `${building} active build${building !== 1 ? 's' : ''} in progress.`
-      : 'No active builds right now.';
+  const season = useMemo(() => seasonState(), []);
 
-  if (error) {
-    return (
-      <div className="mx-auto max-w-6xl px-4 py-6">
-        <ErrorState message={error} onRetry={load} />
-      </div>
-    );
-  }
+  if (error) return <ErrorState message={error} onRetry={load} />;
+  if (!counts) return <LoadingState />;
+
+  const planningTotal = counts.planning;
+  const stats: StatItem[] = [
+    { label: 'Ideas', value: counts.ideas },
+    { label: 'Planning', value: counts.planning },
+    { label: 'Building', value: counts.building },
+    { label: 'Plan-ready', value: `${counts.planReady} of ${planningTotal}` },
+    { label: 'Igor waiting', value: counts.igorWaiting, tone: counts.igorWaiting > 0 ? 'warning' : undefined },
+  ];
+
+  const countChip = (n: number, color: 'default' | 'warning' = 'default') =>
+    n > 0 ? (
+      <Chip size="sm" variant="flat" color={color}>
+        {n}
+      </Chip>
+    ) : undefined;
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6">
-      <PageHeader title="Ideas" subtitle="Browse, plan, and track decoration ideas by season." />
+    <div className="flex flex-col gap-6">
+      <HeroBanner
+        title="Ideas"
+        description="Capture, plan and build decoration ideas."
+        stats={stats}
+        centered
+      />
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {SEASONS.map((season) => {
-          const count = counts.active[season];
-          const wb = counts.workbench[season];
-          return (
-            <Card
-              key={season}
-              isPressable
-              onPress={() => navigate(`/list?season=${season}`)}
-              className="h-full"
-            >
-              <CardBody className="gap-3">
-                <SeasonChip season={season} />
-                <h3 className="text-large font-semibold text-foreground">{season} Ideas</h3>
-                <div className="flex items-center gap-2 text-small text-default-500">
-                  <span>{count === null ? '—' : count} idea{count !== 1 ? 's' : ''}</span>
-                  {wb > 0 && (
-                    <Chip size="sm" variant="flat" color="warning">
-                      {wb} in builds
-                    </Chip>
-                  )}
-                </div>
-              </CardBody>
-            </Card>
-          );
-        })}
+      <p className="text-center text-small text-default-500" role="status">
+        {season.open
+          ? 'Off-season is open. Builds close September 30.'
+          : `Off-season is closed. Builds resume ${longDate(season.opensOn)}.`}
+      </p>
 
-        <ActionCard
-          icon={<Plus size={20} />}
-          label="New"
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+        <ActionRow
+          Icon={Lightbulb}
+          title="Browse Ideas"
+          description="Search and filter every idea."
+          onPress={() => navigate('/list')}
+        />
+        <ActionRow
+          Icon={Plus}
           title="Add Idea"
-          desc="Capture a new decoration idea and start planning."
+          description="Capture a new decoration idea."
           onPress={() => navigate('/create')}
-          accent
         />
-        <ActionCard
-          icon={<Hammer size={20} />}
-          label="Build"
+        <ActionRow
+          Icon={Hammer}
           title="Active Builds"
-          desc={buildsDesc}
-          badge={pipelineTotal > 0 ? pipelineTotal : undefined}
-          onPress={() => navigate('/list?status=Workbench')}
+          description="Ideas being built right now."
+          onPress={() => navigate('/list?status=Building')}
+          trailing={
+            !season.open ? (
+              <Chip size="sm" variant="flat" color="default">
+                Opens Mar 1
+              </Chip>
+            ) : (
+              countChip(counts.building)
+            )
+          }
         />
-        <ActionCard
-          icon={<ShoppingCart size={20} />}
-          label="Buy"
+        <ActionRow
+          Icon={ClipboardList}
+          title="Needs a plan"
+          description="Planning ideas that are not plan-ready yet."
+          onPress={() => navigate('/list?status=Planning&plan=needs')}
+          trailing={countChip(counts.needsPlan)}
+        />
+        <ActionRow
+          Icon={CheckCircle2}
+          title="Ready to complete"
+          description="Builds with every step done."
+          onPress={() => navigate('/list?status=Building&ready=1')}
+          trailing={countChip(counts.readyToComplete, 'warning')}
+        />
+        <ActionRow
+          Icon={Sparkles}
+          title="Igor drafts waiting"
+          description="Proposals waiting for your review."
+          onPress={() => navigate('/list?drafts=1')}
+          trailing={countChip(counts.igorWaiting, 'warning')}
+        />
+        <ActionRow
+          Icon={Archive}
+          title="Review stale ideas"
+          description="Stale ideas, carry-overs and passed target years."
+          onPress={() => navigate('/review')}
+          trailing={countChip(counts.review, 'warning')}
+        />
+        <ActionRow
+          Icon={ShoppingCart}
           title="Acquisitions"
-          desc="Track prospective purchases from consideration through buy."
-          onPress={() => navigate('/acquisitions')}
+          description="Track prospective purchases from consideration through buy."
+          onPress={() => navigate(ACQUISITIONS_HREF)}
         />
-        <ActionCard
-          icon={<Sparkles size={20} />}
-          label="Inspo"
+        <ActionRow
+          Icon={ImageIcon}
           title="Inspirations"
-          desc="Browse saved inspiration images and references."
-          onPress={() => {}}
+          description="Coming soon."
+          isDisabled
+          trailing={
+            <Chip size="sm" variant="flat" color="default">
+              Coming soon
+            </Chip>
+          }
         />
       </div>
     </div>
-  );
-}
-
-function ActionCard({
-  icon,
-  label,
-  title,
-  desc,
-  onPress,
-  accent,
-  badge,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  title: string;
-  desc: string;
-  onPress: () => void;
-  accent?: boolean;
-  badge?: number;
-}) {
-  return (
-    <Card
-      isPressable
-      onPress={onPress}
-      className={`h-full ${accent ? 'border-2 border-primary/40' : ''}`}
-    >
-      <CardBody className="gap-3">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2 text-default-500">
-            {icon}
-            <span className="text-tiny font-semibold uppercase tracking-wide">{label}</span>
-          </div>
-          {badge != null && (
-            <Chip size="sm" variant="flat" color="warning">
-              {badge}
-            </Chip>
-          )}
-        </div>
-        <h3 className="text-large font-semibold text-foreground">{title}</h3>
-        <p className="text-small text-default-500">{desc}</p>
-      </CardBody>
-    </Card>
   );
 }

@@ -8,6 +8,9 @@ const LandingPage = lazy(() => import('./pages/LandingPage'));
 const ListPage = lazy(() => import('./pages/ListPage'));
 const FormPage = lazy(() => import('./pages/FormPage'));
 const DetailPage = lazy(() => import('./pages/DetailPage'));
+// Stubs owned by #764 until their owners replace them wholesale (#926 edit, #928 review).
+const EditPage = lazy(() => import('./pages/EditPage'));
+const StaleReviewPage = lazy(() => import('./pages/StaleReviewPage'));
 // Acquisitions (/acquisitions/*) rides in the ideas sub deployment (#494, W3).
 const AcquisitionsListPage = lazy(() => import('./pages/AcquisitionsListPage'));
 const AcquisitionFormPage = lazy(() => import('./pages/AcquisitionFormPage'));
@@ -15,15 +18,8 @@ const AcquisitionDetailPage = lazy(() => import('./pages/AcquisitionDetailPage')
 
 // #597: DetailPage now handles every status, including Workbench. This keeps
 // any bookmarked/deep-linked /workbench/:id URL resolving instead of 404ing.
-// (#683: /workbench itself is gone — active builds are list?status=Workbench.)
+// (#683: /workbench itself is gone — active builds are list?status=Building.)
 function WorkbenchIdRedirect() {
-  const { id } = useParams<{ id: string }>();
-  return <Navigate to={`/${id}`} replace />;
-}
-
-// #601: FormPage is create-only now — editing happens inline on DetailPage.
-// Keep old /:id/edit deep links resolving to the idea instead of 404ing.
-function EditRedirect() {
   const { id } = useParams<{ id: string }>();
   return <Navigate to={`/${id}`} replace />;
 }
@@ -42,14 +38,15 @@ export default function App() {
             <Route path="/" element={<LandingPage />} />
             <Route path="/list" element={<ListPage />} />
             <Route path="/create" element={<FormPage />} />
-            <Route path="/workbench" element={<Navigate to="/list?status=Workbench" replace />} />
+            <Route path="/review" element={<StaleReviewPage />} />
+            <Route path="/workbench" element={<Navigate to="/list?status=Building" replace />} />
             <Route path="/workbench/:id" element={<WorkbenchIdRedirect />} />
             {/* Acquisitions (#494). Static `acquisitions` segment ranks above `/:id`. */}
             <Route path="/acquisitions" element={<AcquisitionsListPage />} />
             <Route path="/acquisitions/create" element={<AcquisitionFormPage />} />
             <Route path="/acquisitions/:id/edit" element={<AcquisitionFormPage />} />
             <Route path="/acquisitions/:id" element={<AcquisitionDetailPage />} />
-            <Route path="/:id/edit" element={<EditRedirect />} />
+            <Route path="/:id/edit" element={<EditPage />} />
             <Route path="/:id" element={<DetailPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
