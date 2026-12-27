@@ -7,7 +7,7 @@ import { storageAPI, photosAPI } from '../api/storageApi';
 import STORAGE_CONFIG from '../config/storageConfig';
 import { Breadcrumbs, PageHeader, Typography, useAuth } from '@spookydecs/ui';
 import { StorageForm, validateForm, type FormData } from '../components/StorageForm';
-import { Stepper } from '../components/Stepper';
+import { Stepper } from '@spookydecs/ui';
 import { useToast, usePhotoUpload } from '@spookydecs/ui';
 
 type ClassType = 'Tote' | 'Self';
