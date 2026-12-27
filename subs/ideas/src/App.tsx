@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react';
-import { Routes, Route, Navigate, useParams } from 'react-router-dom';
+import { Routes, Route, Navigate, useParams, useLocation } from 'react-router-dom';
 import { PageContainer, LoadingState, AppHeader } from '@spookydecs/ui';
+import { ErrorBoundary } from './components/ErrorBoundary';
 
 // Lazy-load pages so each route is its own chunk (playbook pattern: mirrors the
 // vanilla router's lazy page imports and keeps the initial bundle small).
@@ -25,10 +26,12 @@ function WorkbenchIdRedirect() {
 }
 
 export default function App() {
+  const { pathname } = useLocation();
   return (
     <>
       <AppHeader pageTitle="Ideas" />
       <PageContainer>
+        <ErrorBoundary resetKey={pathname}>
         <Suspense fallback={<LoadingState />}>
           {/* URLs preserved verbatim from the vanilla Navigo router. React Router v6
               ranks static segments above the dynamic `/:id`, so `/list`, `/create`
@@ -51,6 +54,7 @@ export default function App() {
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </Suspense>
+        </ErrorBoundary>
       </PageContainer>
     </>
   );
