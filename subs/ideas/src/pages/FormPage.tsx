@@ -94,7 +94,7 @@ export default function FormPage() {
 
     try {
       const result = await createIdea(body);
-      const createdId = result?.id || result;
+      const createdId = result.id;
       if (files.length && createdId) {
         try {
           await uploadPhotos(createdId, values.season);
