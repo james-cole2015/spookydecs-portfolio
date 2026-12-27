@@ -371,6 +371,6 @@ export function planDraftState(idea: Pick<Idea, 'plan_draft'>, now: Date = new D
 }
 
 /** Version token for `expected_updated_at`: the handler's `_present` returns only camelCase `updatedAt`. */
-export function readUpdatedAt(idea: Pick<Idea, 'updatedAt' | 'updated_at'>): string | undefined {
+export function readUpdatedAt(idea: { updatedAt?: string; updated_at?: string }): string | undefined {
   return idea.updatedAt ?? idea.updated_at;
 }

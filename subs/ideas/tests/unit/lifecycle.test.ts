@@ -190,7 +190,7 @@ describe('API layer with a stubbed window/fetch', () => {
     const f = stub({
       ok: true,
       status: 200,
-      json: { success: true, data: { id: 'a' }, warnings: [{ code: 'TARGET_YEAR_MISMATCH', target_year: 2027, planning_year: 2026 }] },
+      json: { success: true, data: { item: { id: 'a' } }, warnings: [{ code: 'TARGET_YEAR_MISMATCH', target_year: 2027, planning_year: 2026 }] },
     });
     const r = await putIdea({ id: 'a', title: 'T', season: 'Halloween' }, { status: 'Building' });
     expect(r.data).toEqual({ id: 'a' });
@@ -200,8 +200,21 @@ describe('API layer with a stubbed window/fetch', () => {
   });
 
   it('missing warnings = empty array', async () => {
-    stub({ ok: true, status: 200, json: { success: true, data: { id: 'a' } } });
+    stub({ ok: true, status: 200, json: { success: true, data: { item: { id: 'a' } } } });
     expect((await updateIdeaFull({ id: 'a' })).warnings).toEqual([]);
+  });
+
+  it('omits target_year:null from the PUT body', async () => {
+    const f = stub({ ok: true, status: 200, json: { success: true, data: { item: { id: 'a' } } } });
+    await putIdea({ id: 'a', title: 'T', season: 'Halloween' }, { target_year: null });
+    expect('target_year' in JSON.parse(f.mock.calls[0][1].body)).toBe(false);
+  });
+
+  it('409 STALE_WRITE exposes the current token (snake or camel)', async () => {
+    stub({ ok: false, status: 409, json: { success: false, error: 'stale', details: { code: 'STALE_WRITE', updated_at: 'T1' } } });
+    await expect(updateIdeaFull({ id: 'a' })).rejects.toMatchObject({ status: 409, code: 'STALE_WRITE', currentUpdatedAt: 'T1' });
+    stub({ ok: false, status: 409, json: { success: false, error: 'stale', details: { code: 'STALE_WRITE', updatedAt: 'T2' } } });
+    await expect(updateIdeaFull({ id: 'a' })).rejects.toMatchObject({ currentUpdatedAt: 'T2' });
   });
 
   it('a gate refusal surfaces details.reasons through ApiError', async () => {

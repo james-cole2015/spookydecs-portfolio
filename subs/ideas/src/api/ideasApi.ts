@@ -7,6 +7,7 @@
  */
 import type { Idea, Cost } from '../config/ideasConfig';
 import type { Idea as IdeaV2 } from '../config/lifecycle';
+import { readUpdatedAt } from '../config/lifecycle';
 
 function auth() {
   return window.SpookyAuth;
@@ -47,6 +48,25 @@ export class ApiError extends Error {
     this.code = details?.code;
     this.reasons = normalizeReasons(message, details);
   }
+
+  /** 409 STALE_WRITE: the server's current version token (handler sends snake `updated_at`; camel tolerated). */
+  get currentUpdatedAt(): string | undefined {
+    return details409(this.details);
+  }
+}
+
+function details409(d?: ApiErrorDetails): string | undefined {
+  if (!d) return undefined;
+  return readUpdatedAt({ updatedAt: d.updatedAt as string | undefined, updated_at: d.updated_at as string | undefined });
+}
+
+/** Drop `target_year: null` (server 400s on null; omit the key instead). Returns a shallow copy. */
+export function stripNullTargetYear<T extends Record<string, unknown>>(body: T): T {
+  if (body && 'target_year' in body && (body.target_year === null || body.target_year === undefined)) {
+    const { target_year: _t, ...rest } = body;
+    return rest as T;
+  }
+  return body;
 }
 
 export function normalizeReasons(message: string, details?: ApiErrorDetails): GateReason[] {
@@ -155,12 +175,13 @@ export async function reviewBuildInstructions(id: string): Promise<any> {
 }
 
 // POST create new idea
-export async function createIdea(body: Partial<Idea>): Promise<any> {
+// Handler returns `data: { id, item }` (the created idea is `item`).
+export async function createIdea(body: Partial<Idea>): Promise<{ id: string; item: IdeaV2; [k: string]: any }> {
   const endpoint = await getEndpoint();
   const response = await fetch(endpoint, {
     method: 'POST',
     headers: auth().buildHeaders(),
-    body: JSON.stringify(body),
+    body: JSON.stringify(stripNullTargetYear(body as Record<string, unknown>)),
   });
   return await handleResponse(response);
 }
@@ -171,7 +192,7 @@ export async function updateIdea(body: Partial<Idea> & { id: string }): Promise<
   const response = await fetch(endpoint, {
     method: 'PUT',
     headers: auth().buildHeaders(),
-    body: JSON.stringify(body),
+    body: JSON.stringify(stripNullTargetYear(body as Record<string, unknown>)),
   });
   return await handleResponse(response);
 }
@@ -287,17 +308,21 @@ export interface Warning {
   [key: string]: unknown;
 }
 
-/** PUT /ideas with `id` in the body; returns `{ data, warnings }` (top-level `warnings`, X-12). Throws ApiError. */
+/**
+ * PUT /ideas with `id` in the body; returns `{ data, warnings }` (top-level `warnings`, X-12). Throws ApiError.
+ * The handler responds `data: { item: <idea> }`; `data` here is the unwrapped idea (`item`).
+ * `target_year: null` is dropped from the body (server 400s on null).
+ */
 export async function updateIdeaFull(
   body: Record<string, unknown> & { id: string },
 ): Promise<{ data: IdeaV2; warnings: Warning[] }> {
   const response = await fetch(await getEndpoint(), {
     method: 'PUT',
     headers: auth().buildHeaders(),
-    body: JSON.stringify(body),
+    body: JSON.stringify(stripNullTargetYear(body)),
   });
   const { data, warnings } = await parseResponse(response);
-  return { data, warnings };
+  return { data: (data?.item ?? data) as IdeaV2, warnings };
 }
 
 const IDENTITY_KEYS = ['id', 'title', 'season'] as const;
