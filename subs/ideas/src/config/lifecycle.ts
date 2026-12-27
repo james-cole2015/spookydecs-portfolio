@@ -86,16 +86,16 @@ export interface Proposal {
   source: 'igor' | 'tidy';
   payload: Record<string, unknown>;
   /** Fields the model guessed: rendered italic/dotted, NEVER sent back. */
-  suggested?: string[];
-  evidence?: string;
+  suggested?: Record<string, unknown> | null;
+  evidence?: Record<string, string> | null;
   confidence?: string | number;
   rationale?: string;
   status: 'pending' | 'accepted' | 'rejected' | 'outdated';
-  outdated_reason?: string;
+  outdated_reason?: string | null;
   similar_to?: { kind: string; ref: string; score: number } | null;
   created_at: string;
   based_on?: unknown;
-  resolved_at?: string;
+  resolved_at?: string | null;
   resolved_step_id?: string;
 }
 
@@ -112,6 +112,7 @@ export interface PlanDraft {
   proposals_added?: number;
   dropped?: unknown[];
   error?: string;
+  model_id?: string;
 }
 
 export interface DescriptionCheck {
@@ -247,6 +248,18 @@ export const REASON_COPY: Record<string, string> = {
   SEND_BACK_NOT_CONFIRMED: 'Sending a build back needs confirmation.',
   STALE_WRITE: 'This idea changed elsewhere.',
   SCRATCHPAD_TOO_LONG: 'The scratchpad is too long.',
+  STAGE_NOT_ALLOWED: 'That is not available at this stage.',
+  ALREADY_PROCESSED: 'The scratchpad was already tidied. Run again to redo it.',
+  PROPOSAL_LIMIT: 'Too many drafts are waiting. Review some first.',
+  MODEL_NOT_CONFIGURED: 'Igor is not set up here yet.',
+  DRAFT_IN_PROGRESS: 'A draft is already running.',
+  SCRATCHPAD_EMPTY: 'Write something in the scratchpad first.',
+  TIDY_FAILED: 'Tidy failed. Try again.',
+  NOTHING_ACCEPTED: 'Nothing could be accepted.',
+  NOTHING_REJECTED: 'Nothing could be rejected.',
+  GUARDRAIL_INTERVENED: 'The model declined to process this text.',
+  DRAFT_WORKER_INVOKE_FAILED: 'The draft could not be started. Try again.',
+  MODEL_CALL_FAILED: 'The model call failed. Try again.',
 };
 
 /** Render a normalized refusal reason through REASON_COPY, falling back to the server message. */
@@ -355,4 +368,9 @@ export function planDraftState(idea: Pick<Idea, 'plan_draft'>, now: Date = new D
   const started = Date.parse(d.started_at);
   if (Number.isFinite(started) && now.getTime() - started > PLAN_DRAFT_STALE_MS) return 'stale';
   return 'running';
+}
+
+/** Version token for `expected_updated_at`: the handler's `_present` returns only camelCase `updatedAt`. */
+export function readUpdatedAt(idea: Pick<Idea, 'updatedAt' | 'updated_at'>): string | undefined {
+  return idea.updatedAt ?? idea.updated_at;
 }

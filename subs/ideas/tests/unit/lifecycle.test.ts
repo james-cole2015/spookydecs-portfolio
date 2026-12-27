@@ -6,6 +6,7 @@ import {
   carryOverYear,
   pendingCount,
   pendingProposals,
+  readUpdatedAt,
   planDraftState,
   reasonText,
   readinessFraction,
@@ -217,5 +218,21 @@ describe('Idea type', () => {
   it('compiles with v2 fields', () => {
     const i: Idea = { id: 'a', title: 't', season: 'Shared', status: 'Idea' };
     expect(i.proposal_counts).toBeUndefined();
+  });
+});
+
+describe('readUpdatedAt', () => {
+  it('prefers camelCase, falls back to snake_case', () => {
+    expect(readUpdatedAt({ updatedAt: 'a', updated_at: 'b' })).toBe('a');
+    expect(readUpdatedAt({ updated_at: 'b' })).toBe('b');
+    expect(readUpdatedAt({})).toBeUndefined();
+  });
+});
+
+describe('drafting reason copy', () => {
+  it('has plain copy for drafting codes', () => {
+    for (const c of ['STAGE_NOT_ALLOWED', 'ALREADY_PROCESSED', 'PROPOSAL_LIMIT', 'MODEL_NOT_CONFIGURED', 'DRAFT_IN_PROGRESS', 'DESCRIPTION_NOT_ROBUST', 'SCRATCHPAD_EMPTY', 'SCRATCHPAD_TOO_LONG', 'TIDY_FAILED', 'NOTHING_ACCEPTED', 'NOTHING_REJECTED', 'GUARDRAIL_INTERVENED', 'DRAFT_WORKER_INVOKE_FAILED', 'MODEL_CALL_FAILED']) {
+      expect(reasonText({ code: c, message: 'fallback' })).not.toBe('fallback');
+    }
   });
 });
