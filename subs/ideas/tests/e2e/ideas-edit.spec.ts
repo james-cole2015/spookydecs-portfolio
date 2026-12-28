@@ -33,6 +33,9 @@ test('edit page: steps, paste-a-list, materials round-trip; no server-managed fi
     await page.getByTestId('paste-text').fill('Sand\nPrime two coats Kilz \u00b7 45m \u00b7 outdoor \u00b7 cure 4h \u00b7 after 1');
     await page.getByTestId('paste-apply').click();
     await expect(page.getByTestId('step-row')).toHaveCount(3);
+    // The rows land before the sheet's exit animation ends; until the dialog is gone its focus
+    // scope still owns focus and swallows the next Enter (#926).
+    await expect(page.getByRole('dialog')).toHaveCount(0);
   });
 
   await test.step('material with Have / To buy', async () => {
