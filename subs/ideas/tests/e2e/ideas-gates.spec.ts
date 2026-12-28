@@ -263,6 +263,31 @@ test('steps check panel: the user override is a real PUT, shows "Confirmed by yo
   });
 });
 
+test('steps check panel: a non-robust description disables Check but the override is still offered and is a real PUT (F1)', async ({ page, ideas }) => {
+  const { api } = ideas;
+  const idea = await seedPlanReadyIdea(api, 'NotRobust', { attested: false });
+  // The seed is robust server-side; present it as non-robust so the panel renders the DESCRIPTION_NOT_ROBUST state.
+  await patchIdeaGet(page, idea, () => ({ description_robust: false, description_unmet: ['what', 'size'] }));
+  const bodies: any[] = [];
+  page.on('request', (r) => {
+    if (r.method() === 'PUT') bodies.push(r.postDataJSON());
+  });
+
+  await page.goto(`/${idea.id}`);
+  const panel = page.getByTestId('steps-check-panel');
+  await expect(panel.getByTestId('steps-check-btn')).toBeDisabled();
+  await expect(panel.getByTestId('steps-check-not-robust')).toContainText('Check is unavailable until the description is robust');
+  await expect(panel.getByTestId('steps-check-not-robust')).toContainText('You can still confirm the steps yourself');
+  await expect(panel.getByTestId('steps-confirm-btn')).toBeEnabled();
+
+  await panel.getByTestId('steps-confirm-btn').click();
+  await page.getByTestId('steps-confirm-ok').click();
+  await expect.poll(() => bodies.find((b) => b.steps_attested === true)).toBeTruthy();
+  await expect.poll(async () => (await getIdeaV2(api, idea.id)).steps_gate_state).toBe('ok_override');
+  await expect(panel.getByTestId('steps-check-chip')).toHaveText('Confirmed by you');
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
 test('steps check panel: below 3 steps the check is disabled with the count, and there is no override', async ({ page, ideas }) => {
   const { api } = ideas;
   const idea = await seedPlanReadyIdea(api, 'Thin', { steps: seedSteps(2), attested: false });

@@ -173,7 +173,9 @@ export function StepsCheckPanel({ idea, onChanged }: { idea: Idea; onChanged: (n
             )}
             {!tooThin && notRobust && (
               <p className="text-default-600" data-testid="steps-check-not-robust">
-                The check reads your description too. {descriptionTodo(idea.description_unmet) ?? 'The description is not detailed enough yet.'}.{' '}
+                Check is unavailable until the description is robust, because the check reads it too.{' '}
+                {descriptionTodo(idea.description_unmet) ?? 'The description is not detailed enough yet.'}. You can still confirm the steps
+                yourself.{' '}
                 <RouterLink to={`/${idea.id}/edit#description`} className="text-primary hover:underline">
                   Edit description
                 </RouterLink>
@@ -255,7 +257,7 @@ export function StepsCheckPanel({ idea, onChanged }: { idea: Idea; onChanged: (n
               size="sm"
               variant="bordered"
               color="warning"
-              isDisabled={notRobust || working}
+              isDisabled={working}
               onPress={() => setConfirmOpen(true)}
               data-testid="steps-confirm-btn"
             >
