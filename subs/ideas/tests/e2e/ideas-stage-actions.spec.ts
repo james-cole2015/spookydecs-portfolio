@@ -93,3 +93,11 @@ test('stage actions: Start build on a Planning idea without a steps check is ref
   const reasons = (res.body?.details?.reasons ?? []).map((r: any) => r.code);
   expect(reasons).toContain('STEPS_CHECK_MISSING');
 });
+
+test('stage actions: a stale expected_updated_at is refused 409 STALE_WRITE (guard the UI relies on)', async ({ ideas }) => {
+  const { api } = ideas;
+  const idea = await createIdea(api, 'StaleGuard', { steps_attested: true });
+  const res = await put(api, idea, { status: 'Planning', target_year: YEAR, _test_today: TEST_TODAY, expected_updated_at: '2000-01-01T00:00:00.000Z' });
+  expect(res.status).toBe(409);
+  expect(res.body?.details?.code).toBe('STALE_WRITE');
+});

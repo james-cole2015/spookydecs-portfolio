@@ -4,8 +4,8 @@ import { useState } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import { Button } from '@heroui/react';
 import { useToast } from '@spookydecs/ui';
-import { ApiError, type GateReason } from '../api/ideasApi';
-import { sendBack, startBuild, warningText } from '../api/lifecycleApi';
+import { ApiError, getIdeaV2, type GateReason } from '../api/ideasApi';
+import { STALE_COPY, isStaleWrite, sendBack, startBuild, warningText } from '../api/lifecycleApi';
 import { reasonText, seasonState, type Idea } from '../config/lifecycle';
 import { SendBackModal, type SendBackError } from './SendBackModal';
 
@@ -14,7 +14,8 @@ export interface StageActionsProps {
   onChanged: (next: Idea) => void;
 }
 
-function toRefusal(err: unknown): { message: string; reasons: GateReason[] } {
+function toRefusal(err: unknown): { message: string; reasons: GateReason[]; stale?: boolean } {
+  if (err instanceof ApiError && isStaleWrite(err)) return { message: STALE_COPY, reasons: [], stale: true };
   if (err instanceof ApiError) return { message: err.message, reasons: err.reasons };
   return { message: err instanceof Error ? err.message : 'Something went wrong', reasons: [] };
 }
@@ -27,13 +28,27 @@ function formatOpens(iso: string): string {
 export function StageActions({ idea, onChanged }: StageActionsProps) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
-  const [refusal, setRefusal] = useState<{ message: string; reasons: GateReason[] } | null>(null);
+  const [refusal, setRefusal] = useState<{ message: string; reasons: GateReason[]; stale?: boolean } | null>(null);
   const [sendBackOpen, setSendBackOpen] = useState(false);
   const [sendBackError, setSendBackError] = useState<SendBackError | null>(null);
 
   if (idea.status !== 'Planning' && idea.status !== 'Building') return null;
 
   const season = seasonState();
+
+  async function reload() {
+    try {
+      const fresh = await getIdeaV2(idea.id);
+      if (fresh) {
+        setRefusal(null);
+        setSendBackError(null);
+        setSendBackOpen(false);
+        onChanged(fresh);
+      }
+    } catch {
+      toast.showError('Could not reload. Refresh the page.');
+    }
+  }
 
   async function onStart() {
     setBusy(true);
@@ -60,7 +75,14 @@ export function StageActions({ idea, onChanged }: StageActionsProps) {
       setSendBackOpen(false);
       onChanged(next);
     } catch (e) {
-      setSendBackError(toRefusal(e));
+      const r = toRefusal(e);
+      if (r.stale) {
+        // The modal has no room for an action; refetch, close it and say why.
+        toast.showWarning(STALE_COPY);
+        await reload();
+      } else {
+        setSendBackError(r);
+      }
     } finally {
       setBusy(false);
     }
@@ -91,9 +113,15 @@ export function StageActions({ idea, onChanged }: StageActionsProps) {
             ) : (
               <p>{refusal.message}</p>
             )}
-            <RouterLink to={`/${idea.id}`} className="w-fit text-primary hover:underline">
-              See what is missing
-            </RouterLink>
+            {refusal.stale ? (
+              <Button size="sm" variant="flat" onPress={reload} data-testid="stale-reload">
+                Reload
+              </Button>
+            ) : (
+              <RouterLink to={`/${idea.id}`} className="w-fit text-primary hover:underline">
+                See what is missing
+              </RouterLink>
+            )}
           </div>
         )}
       </div>
@@ -124,6 +152,7 @@ export function StageActions({ idea, onChanged }: StageActionsProps) {
         isLoading={busy}
         error={sendBackError}
       />
+
     </>
   );
 }
