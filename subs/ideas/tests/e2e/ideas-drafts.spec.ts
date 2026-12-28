@@ -67,6 +67,42 @@ test('drafts panel: Accept all is a single call that skips flagged and outdated 
   await page.getByTestId('accept-all').click();
   await expect.poll(() => accepts.length).toBe(1);
   expect(accepts[0].proposal_ids.sort()).toEqual(['p1', 'p2', 'p5']);
+  // The GET handler uses route.fetch(); drop handlers so it cannot fire after the test ends.
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
+// Reject posts only the chosen proposal id and the row leaves the pending list. GET is patched so the
+// rejected proposal disappears on the refetch (reject never returns `item`, so the page refetches).
+test('drafts panel: Reject posts only the chosen id and the row leaves the list', async ({ page, ideas }) => {
+  const { id } = await seed(ideas.api, '');
+  const rejected = new Set<string>();
+  await page.route(new RegExp(`/ideas/${id}(\\?|$)`), async (route) => {
+    if (route.request().method() !== 'GET') return route.continue();
+    const res = await route.fetch();
+    const json = await res.json();
+    const item = json?.data?.item ?? json?.data ?? json;
+    item.proposals = [proposal('r1'), proposal('r2', { kind: 'material', payload: { name: 'Zip ties' } })].filter(
+      (p) => !rejected.has(p.proposal_id),
+    );
+    await route.fulfill({ response: res, json });
+  });
+  const posts: any[] = [];
+  await page.route(new RegExp(`/ideas/${id}/proposals/reject`), async (route) => {
+    const body = route.request().postDataJSON();
+    posts.push(body);
+    (body.proposal_ids as string[]).forEach((p) => rejected.add(p));
+    await route.fulfill({ json: { success: true, data: { rejected: body.proposal_ids, failed: [] } } });
+  });
+
+  await page.goto(`/${id}/edit`);
+  await expect(page.getByTestId('draft-row')).toHaveCount(2);
+  await page.locator('[data-testid="draft-row"][data-proposal-id="r1"] [data-testid="draft-reject"]').click();
+  await expect.poll(() => posts.length).toBe(1);
+  expect(posts[0]).toEqual({ proposal_ids: ['r1'] });
+  await expect(page.getByTestId('draft-row')).toHaveCount(1);
+  await expect(page.locator('[data-testid="draft-row"][data-proposal-id="r1"]')).toHaveCount(0);
+  await expect(page.locator('[data-testid="draft-row"][data-proposal-id="r2"]')).toHaveCount(1);
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
 
 test('scratchpad: 8000 cap, Clear is user-only, Tidy hidden on Building', async ({ page, ideas }) => {
@@ -83,7 +119,8 @@ test('scratchpad: 8000 cap, Clear is user-only, Tidy hidden on Building', async 
   await expect(page.getByTestId('tidy-up')).toBeDisabled();
 });
 
-// Real model call (cost, quota): runs once. Skipped unless the dev drafting handlers answer.
+// Real model call (cost, quota): runs once, against the real dev drafting handlers. Not skipped automatically;
+// exclude it with --grep-invert "tidy up fills" when you must not spend a model call.
 test('tidy up fills the Drafts panel, accept adds the step, and Save then succeeds (no STALE_WRITE)', async ({ page, ideas }) => {
   test.setTimeout(120_000);
   const { id } = await seed(ideas.api, 'Cut four plywood panels, about 45 minutes outdoors. Paint two coats of black.');
