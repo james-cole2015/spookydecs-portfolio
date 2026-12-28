@@ -1,7 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { test, expect, sentinelName, findSentinels } from './fixtures';
 import { STORAGE_STATE_PATH } from './global-setup';
-import { selectOption } from '../../../_e2e/shared/ui';
 import { IMG } from '../../../images/tests/shared/sentinel.mjs';
 
 test.use({ storageState: STORAGE_STATE_PATH });
@@ -31,8 +30,7 @@ test('ideas photo: create with a photo → stored and shown → cascade delete r
   await test.step('Create — idea with an attached photo through FormPage', async () => {
     await page.goto('/create');
     await page.getByLabel('Title').fill(title);
-    await selectOption(page, 'Season', 'Halloween');
-    await page.getByLabel('Description').fill('Created by the #623 e2e suite; safe to delete.');
+    await page.getByRole('radio', { name: 'Halloween' }).click();
     await page.locator('input[type="file"]').setInputFiles({ name: 'e2e-idea.jpg', mimeType: 'image/jpeg', buffer: IMG });
     await expect(page.getByAltText('preview')).toBeVisible();
     await page.getByRole('button', { name: 'Create Idea' }).click();
