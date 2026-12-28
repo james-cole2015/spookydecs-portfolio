@@ -63,7 +63,7 @@ export interface NormalizedMaterial {
  * keys) so the next edit never erases what the server stored (N-2). Safe for undefined/null.
  */
 export function normalizeMaterials(
-  materials?: Array<({ name: string; done?: boolean } & Record<string, unknown>) | string> | null,
+  materials?: Array<{ name: string; done?: boolean } | string> | null,
 ): NormalizedMaterial[] {
   return (materials || []).map((m) =>
     typeof m === 'string' ? { name: m, done: false } : ({ ...m, name: m.name, done: !!m.done } as NormalizedMaterial),
