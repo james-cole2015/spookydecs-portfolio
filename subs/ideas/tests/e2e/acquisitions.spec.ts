@@ -97,7 +97,9 @@ test('acquisitions: create → list → edit → pass / reconsider → purchase 
       .toBeTruthy();
     const cost = asList(await api('GET', '/finance/costs')).find((c: any) => c.cost_id === costId);
     expect(cost).toMatchObject({ cost_type: 'acquisition', related_item_id: itemId, related_acquisition_id: id });
-    expect(Number(cost.total_cost)).toBeCloseTo(19.99, 2);
+    // Gift purchases store total_cost 0 with the estimate in `value` (#824).
+    expect(Number(cost.total_cost)).toBe(0);
+    expect(Number(cost.value)).toBeCloseTo(19.99, 2);
   });
 
   await test.step('Purchased acquisition is locked (no Edit button) and hidden from the active list', async () => {

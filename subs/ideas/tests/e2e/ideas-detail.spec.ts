@@ -58,7 +58,8 @@ test('detail: Pass with a reason, then Restore (PUTs carry title and season)', a
   await page.getByRole('button', { name: 'Pass on this' }).click();
   await page.getByLabel('Reason (optional)').fill('not this year');
   await page.getByTestId('pass-confirm').click();
-  await expect(page.getByText('Passed on', { exact: false })).toBeVisible();
+  // Toast ("Passed on this idea") and the inline "Passed on <date>" line both match: take the first.
+  await expect(page.getByText('Passed on', { exact: false }).first()).toBeVisible();
   await expect(page.getByRole('button', { name: 'Pass on this' })).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Restore' }).click();
@@ -83,7 +84,11 @@ test('detail: Building idea with all steps done shows the ready banner; wizard o
     materials_none: true,
     build_instructions: [{ step_id: STEP_ID, title: 'Cut', est_min: 30, location: 'indoor', status: 'done' }],
   });
-  await put(api, id, title, { status: 'Planning' });
+  await put(api, id, title, {
+    status: 'Planning',
+    description: 'A six foot tall foam tombstone with a carved weathered face, standing near the front walk, painted charcoal grey with moss green accents and a faint glow at night.',
+    description_check: { what: true, size: true, where: true, look: true },
+  });
   await put(api, id, title, { status: 'Building', _test_today: '2027-04-01' });
 
   await page.goto(`/${id}`);

@@ -42,7 +42,8 @@ test('ideas lifecycle: create → detail → cascade delete', async ({ page, ide
 
   await test.step('Delete — cascade delete from DetailPage', async () => {
     await page.goto(`/${id}`);
-    await page.getByRole('button', { name: 'Delete', exact: true }).click();
+    await page.getByRole('tab', { name: 'Details' }).click();
+    await page.getByTestId('delete-idea').click();
     await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click();
     await page.waitForURL(/\/list$/, { timeout: 15_000 });
     await expect.poll(async () => (await findSentinels(api)).some((i: any) => i.id === id), { timeout: 15_000 }).toBe(false);
