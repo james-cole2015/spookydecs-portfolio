@@ -260,6 +260,9 @@ export const REASON_COPY: Record<string, string> = {
   GUARDRAIL_INTERVENED: 'The model declined to process this text.',
   DRAFT_WORKER_INVOKE_FAILED: 'The draft could not be started. Try again.',
   MODEL_CALL_FAILED: 'The model call failed. Try again.',
+  DRAFT_WORKER_NOT_CONFIGURED: 'Igor drafting is not set up here yet.',
+  INVALID_PROPOSAL_IDS: 'Pick between 1 and 100 drafts at a time.',
+  ACCEPT_FAILED: 'The draft could not be added to the plan. Try again.',
 };
 
 /** Render a normalized refusal reason through REASON_COPY, falling back to the server message. */
