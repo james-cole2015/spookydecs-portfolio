@@ -5,7 +5,8 @@ test.use({ storageState: STORAGE_STATE_PATH });
 
 // #928 stale review. Seeds three sentinel ideas straight through the dev API:
 //  - stale: `system_write` + old `last_touched_at` (system writes are not stamped as touches)
-//  - target passed: Planning with a past `target_year` (grandfathered by C5)
+//  - target passed: Planning with a past `target_year`. Entering Planning refuses a past year (TARGET_YEAR_PAST),
+//    so the seed PUT sets the dev-only per-request clock `_test_today` (2024) for that one call; nothing to clear.
 //  - carry-over: a Building idea created in-season with `_test_today` (dev only); today (Dec)
 //    the season is closed so the server flags it `carry_over`.
 // NOT RUN by the builder (shared machine); the main thread runs it.
@@ -44,7 +45,7 @@ test('stale review: keep, pass, carry-to, send back', async ({ page, ideas }) =>
 
   await test.step('seed target-passed Planning idea', async () => {
     ids.passed = await create(api, passed);
-    const r = await put(api, body(ids.passed, passed, { system_write: true, status: 'Planning', target_year: 2024, build_instructions: steps, materials_none: true, description: LONG_DESC }));
+    const r = await put(api, body(ids.passed, passed, { system_write: true, status: 'Planning', target_year: 2024, _test_today: '2024-04-01', build_instructions: steps, materials_none: true, description: LONG_DESC }));
     expect(r.status, JSON.stringify(r.body).slice(0, 300)).toBeLessThan(300);
   });
 
