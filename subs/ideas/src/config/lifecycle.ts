@@ -130,9 +130,36 @@ export interface PlanGap {
   code: GapCode | string;
   step_id?: string;
   field?: string;
+  /** STEPS_MIN only: the step count and the minimum. */
+  count?: number;
+  min?: number;
 }
 
 export type ReviewReason = 'stale' | 'carry_over' | 'target_passed' | null;
+
+// Steps plausibility check (ideas-drafting DR10, #942). Types mirror the server; the UI never hashes.
+export type StepsCheckReasonCode = 'GAP' | 'MISSING_PREREQ' | 'ORDERING' | 'IMPOSSIBLE' | 'MISMATCH';
+
+export interface StepsCheckReason {
+  code: StepsCheckReasonCode | string;
+  /** A step_id (stable across reorder); may point at a step that no longer exists. */
+  step_ref?: string;
+  message?: string;
+}
+
+export interface StepsCheck {
+  verdict: 'plausible' | 'implausible';
+  reasons: StepsCheckReason[];
+  model_id?: string;
+  evaluated_at?: string;
+  input_hash?: string;
+}
+
+/** Server-derived (DR10): `missing` = no stored verdict at all; `stale` = a stored verdict whose hash differs. */
+export type StepsGateState = 'ok_verdict' | 'ok_override' | 'missing' | 'stale' | 'not_plausible';
+
+/** Build-stage minimum (server `MIN_STEPS_FOR_BUILD`). Presentation math only; the server owns the gate. */
+export const MIN_STEPS_FOR_BUILD = 3;
 
 export interface Idea {
   id: string;
@@ -196,6 +223,14 @@ export interface Idea {
   // Derived, read-only (C4, C5)
   plan_ready?: boolean;
   plan_gaps?: PlanGap[];
+  /** Steps check (DR10). Stored verdict + override; the four derived fields are computed by the server on every response. */
+  steps_check?: StepsCheck;
+  steps_attested?: boolean;
+  steps_override?: { attested_at: string; input_hash: string } | null;
+  steps_check_current?: boolean;
+  steps_override_current?: boolean;
+  steps_gate_state?: StepsGateState;
+  steps_gate_ok?: boolean;
   stale?: boolean;
   target_passed?: boolean;
   review_reason?: ReviewReason;
@@ -209,16 +244,17 @@ export interface Idea {
 // Copy
 // ---------------------------------------------------------------------------
 export type GapCode =
-  | 'NO_STEPS'
+  | 'NO_STEPS' // retired by #941 (STEPS_MIN replaces it); tolerated in case an older response is served
+  | 'STEPS_MIN'
   | 'STEP_NEEDS_EST'
   | 'STEP_NEEDS_LOCATION'
   | 'DEP_UNRESOLVED'
   | 'MATERIALS_UNSET'
   | 'TARGET_YEAR_MISSING';
 
-/** The six plan-ready criteria, in display order (C2). */
+/** The Planning -> Building content criteria, in display order (C2, amended by #941). `NO_STEPS` is not one. */
 export const GAP_CODES: GapCode[] = [
-  'NO_STEPS',
+  'STEPS_MIN',
   'STEP_NEEDS_EST',
   'STEP_NEEDS_LOCATION',
   'DEP_UNRESOLVED',
@@ -227,7 +263,8 @@ export const GAP_CODES: GapCode[] = [
 ];
 
 export const GAP_LABELS: Record<GapCode, string> = {
-  NO_STEPS: 'Add at least one step',
+  NO_STEPS: 'Add at least 3 steps',
+  STEPS_MIN: 'Add at least 3 steps',
   STEP_NEEDS_EST: 'Every open step needs a time estimate',
   STEP_NEEDS_LOCATION: 'Every open step needs a location',
   DEP_UNRESOLVED: 'A step depends on a step that does not exist',
@@ -235,13 +272,59 @@ export const GAP_LABELS: Record<GapCode, string> = {
   TARGET_YEAR_MISSING: 'Pick a target year',
 };
 
+/** The checklist heading text lives here only (WF-2). Stage names and the Start build label stay. */
+export const READY_HEADING = 'Ready for the workbench';
+
+/** Steps-check refusal reasons the gate can return (all carry `can_override: true`). */
+export const GATE_REASON_CODES = ['STEPS_CHECK_MISSING', 'STEPS_CHECK_STALE', 'STEPS_NOT_PLAUSIBLE'] as const;
+
+/**
+ * Every plan gap code and every Idea->Planning / Planning->Building refusal reason code the UI knows.
+ * Hand-mirrored from the server (`idea_lifecycle.py`, `planning_fields.py`); `tests/unit/gates.test.ts`
+ * guards UI-internal drift and the 943 plan's grep step guards server drift.
+ */
+export const KNOWN_SERVER_CODES: readonly string[] = [
+  // plan gaps (planning_fields.plan_readiness)
+  'STEPS_MIN',
+  'STEP_NEEDS_EST',
+  'STEP_NEEDS_LOCATION',
+  'DEP_UNRESOLVED',
+  'MATERIALS_UNSET',
+  'TARGET_YEAR_MISSING',
+  // refusal reasons (idea_lifecycle.check_transition)
+  'TARGET_YEAR_REQUIRED',
+  'TARGET_YEAR_PAST',
+  'DESCRIPTION_NOT_ROBUST',
+  'NOT_PLAN_READY',
+  ...GATE_REASON_CODES,
+  'SEASON_CLOSED',
+  'NO_SLOT',
+  'TRANSITION_NOT_ALLOWED',
+  'SEND_BACK_NOT_CONFIRMED',
+  'STALE_WRITE',
+];
+
 /** Refusal reason code (ideas-model C3 + drafting) -> sentence. `{param}` placeholders come from the reason. */
 export const REASON_COPY: Record<string, string> = {
   TARGET_YEAR_REQUIRED: 'Pick a target year first.',
   TARGET_YEAR_PAST: 'The target year cannot be in the past.',
   DESCRIPTION_NOT_ROBUST: 'The description is not detailed enough yet.',
-  STEP_REQUIRED: 'Add at least one step.',
   NOT_PLAN_READY: 'The plan is not ready: some steps or materials are incomplete.',
+  STEPS_MIN: 'Add at least {min} steps (you have {count}).',
+  STEP_NEEDS_EST: 'Every open step needs a time estimate.',
+  STEP_NEEDS_LOCATION: 'Every open step needs a location.',
+  DEP_UNRESOLVED: 'A step depends on a step that does not exist.',
+  MATERIALS_UNSET: 'List the materials, or mark "no materials".',
+  TARGET_YEAR_MISSING: 'Pick a target year.',
+  STEPS_CHECK_MISSING: 'Check your steps first, or confirm they are plausible.',
+  STEPS_CHECK_STALE: 'Your steps changed since the last check. Check them again or confirm them.',
+  STEPS_NOT_PLAUSIBLE: 'The steps check found problems. Fix them, or confirm the steps yourself.',
+  PLAN_TOO_THIN: 'Add at least {min} steps to run a check (you have {count}).',
+  PLAN_TOO_LARGE: 'The plan is too long to check. Trim the steps or confirm them yourself.',
+  STEPS_UNCHANGED: 'Your steps have not changed since the last check, so the result would be the same.',
+  STEPS_CHECK_FAILED: 'The check did not finish. Try again, or confirm the steps yourself.',
+  INVALID_STEPS_ATTESTED: 'The confirmation was not valid. Try again.',
+  STEPS_ATTEST_NOT_ALLOWED: 'Steps can only be confirmed while an idea is in Idea or Planning.',
   SEASON_CLOSED: 'Builds open on {opens_on}.',
   NO_SLOT: 'The bench is full ({count} of {max} builds active).',
   TRANSITION_NOT_ALLOWED: 'That move is not allowed from {from} to {to}.',
@@ -263,6 +346,14 @@ export const REASON_COPY: Record<string, string> = {
   DRAFT_WORKER_NOT_CONFIGURED: 'Igor drafting is not set up here yet.',
   INVALID_PROPOSAL_IDS: 'Pick between 1 and 100 drafts at a time.',
   ACCEPT_FAILED: 'The draft could not be added to the plan. Try again.',
+  // Per-row accept failures (drafting DR2); moved here from DraftsPanel so the copy lives once.
+  NOT_FOUND: 'This draft no longer exists.',
+  NOT_PENDING: 'This draft was already handled.',
+  OUTDATED: 'The description changed, so this draft is out of date.',
+  UNRESOLVED_DEPENDENCY: 'This draft depends on a step that is not in the plan.',
+  ATTR_CONFLICT: 'That step already has a different value set.',
+  TARGET_STEP_NOT_FOUND: 'The step this draft was for no longer exists. Reject it.',
+  INVALID: 'This draft is not valid and cannot be added.',
 };
 
 /** Render a normalized refusal reason through REASON_COPY, falling back to the server message. */
@@ -298,24 +389,48 @@ export function seasonState(now: Date = new Date()): SeasonStateResult {
   return { open, opensOn: `${seasonYear}-03-01`, closesOn: `${seasonYear}-09-30` };
 }
 
+/** Seven content criteria of the Planning -> Building meter (the build window and the free slot are not counted). */
+export const READINESS_TOTAL = 7;
+
 /**
- * How many of the six plan-ready criteria are met (C2). A criterion is met when its gap code is
- * absent from `plan_gaps`. With no steps the three per-step criteria cannot be met (the server
- * reports only NO_STEPS), so they count as unmet.
+ * How many of the seven content criteria are met: at least 3 steps (client count of steps the page already
+ * holds), the five per-gap criteria (unmet when their code is in `plan_gaps`; the three per-step ones also count
+ * unmet with zero steps, where the server reports only STEPS_MIN), and the steps check
+ * (`opts.stepsGateOk`, the server's `steps_gate_ok`). Build window and free slot are start conditions, not content.
  */
 export function readinessFraction(
   planGaps: PlanGap[] | undefined | null,
   stepCount: number,
+  opts?: { stepsGateOk?: boolean },
 ): { met: number; total: number; fraction: number } {
   const present = new Set((planGaps ?? []).map((g) => g.code));
   const perStep: string[] = ['STEP_NEEDS_EST', 'STEP_NEEDS_LOCATION', 'DEP_UNRESOLVED'];
   let met = 0;
+  if (stepCount >= MIN_STEPS_FOR_BUILD) met += 1;
   for (const code of GAP_CODES) {
+    if (code === 'STEPS_MIN') continue;
     if (present.has(code)) continue;
     if (stepCount <= 0 && perStep.includes(code)) continue;
     met += 1;
   }
-  return { met, total: GAP_CODES.length, fraction: met / GAP_CODES.length };
+  if (opts?.stepsGateOk === true) met += 1;
+  return { met, total: READINESS_TOTAL, fraction: met / READINESS_TOTAL };
+}
+
+/** Idea-stage meter: target year chosen + robust description (N of 2). No step criterion (WF-4). */
+export function ideaStageFraction(
+  idea: Pick<Idea, 'target_year' | 'description_robust'>,
+): { met: number; total: number; fraction: number } {
+  const met = (typeof idea.target_year === 'number' ? 1 : 0) + (idea.description_robust === true ? 1 : 0);
+  return { met, total: 2, fraction: met / 2 };
+}
+
+/**
+ * The UI "can start" flag (WF-10): the plan is structurally ready AND the server's steps gate passes
+ * (a current plausible verdict or a current user override). `plan_ready` alone no longer means startable.
+ */
+export function readyToBuild(idea: Pick<Idea, 'plan_ready' | 'steps_gate_ok'>): boolean {
+  return idea.plan_ready === true && idea.steps_gate_ok === true;
 }
 
 /** Total minutes logged across build sessions (missing duration counts as zero). */

@@ -9,7 +9,11 @@ import {
   readUpdatedAt,
   planDraftState,
   reasonText,
+  ideaStageFraction,
   readinessFraction,
+  readyToBuild,
+  GAP_LABELS,
+  READY_HEADING,
   seasonState,
   targetYearOptions,
   toStage,
@@ -50,19 +54,38 @@ describe('seasonState (UTC)', () => {
   });
 });
 
-describe('readinessFraction', () => {
-  it('counts criteria absent from gaps', () => {
-    expect(readinessFraction([], 3)).toEqual({ met: 6, total: 6, fraction: 1 });
+describe('readinessFraction (7 content criteria)', () => {
+  it('counts criteria absent from gaps; the steps check is the seventh', () => {
+    expect(readinessFraction([], 3)).toEqual({ met: 6, total: 7, fraction: 6 / 7 });
+    expect(readinessFraction([], 3, { stepsGateOk: true })).toEqual({ met: 7, total: 7, fraction: 1 });
     expect(readinessFraction([{ code: 'MATERIALS_UNSET' }, { code: 'TARGET_YEAR_MISSING' }], 3).met).toBe(4);
   });
   it('duplicate gap codes count once', () => {
-    expect(readinessFraction([{ code: 'STEP_NEEDS_EST' }, { code: 'STEP_NEEDS_EST' }], 2).met).toBe(5);
+    expect(readinessFraction([{ code: 'STEP_NEEDS_EST' }, { code: 'STEP_NEEDS_EST' }], 3).met).toBe(5);
   });
-  it('no steps: per-step criteria are unmet', () => {
-    expect(readinessFraction([{ code: 'NO_STEPS' }], 0).met).toBe(2);
+  it('fewer than 3 steps: the steps criterion is unmet', () => {
+    expect(readinessFraction([{ code: 'STEPS_MIN', count: 2, min: 3 }], 2).met).toBe(5);
   });
-  it('tolerates missing gaps', () => {
-    expect(readinessFraction(undefined, 1).met).toBe(6);
+  it('no steps: the three per-step criteria are unmet too', () => {
+    expect(readinessFraction([{ code: 'STEPS_MIN', count: 0, min: 3 }], 0).met).toBe(2);
+  });
+  it('tolerates missing gaps; stepsGateOk must be exactly true', () => {
+    expect(readinessFraction(undefined, 3).met).toBe(6);
+    expect(readinessFraction(undefined, 3, { stepsGateOk: undefined }).met).toBe(6);
+  });
+});
+
+describe('ideaStageFraction and readyToBuild', () => {
+  it('Idea meter is target year + robust description', () => {
+    expect(ideaStageFraction({})).toEqual({ met: 0, total: 2, fraction: 0 });
+    expect(ideaStageFraction({ target_year: 2027 })).toMatchObject({ met: 1 });
+    expect(ideaStageFraction({ target_year: 2027, description_robust: true })).toMatchObject({ met: 2, fraction: 1 });
+  });
+  it('readyToBuild needs plan_ready AND steps_gate_ok', () => {
+    expect(readyToBuild({ plan_ready: true, steps_gate_ok: true })).toBe(true);
+    expect(readyToBuild({ plan_ready: true, steps_gate_ok: false })).toBe(false);
+    expect(readyToBuild({ plan_ready: true })).toBe(false);
+    expect(readyToBuild({ plan_ready: false, steps_gate_ok: true })).toBe(false);
   });
 });
 
@@ -247,5 +270,24 @@ describe('drafting reason copy', () => {
     for (const c of ['STAGE_NOT_ALLOWED', 'ALREADY_PROCESSED', 'PROPOSAL_LIMIT', 'MODEL_NOT_CONFIGURED', 'DRAFT_IN_PROGRESS', 'DESCRIPTION_NOT_ROBUST', 'SCRATCHPAD_EMPTY', 'SCRATCHPAD_TOO_LONG', 'TIDY_FAILED', 'NOTHING_ACCEPTED', 'NOTHING_REJECTED', 'GUARDRAIL_INTERVENED', 'DRAFT_WORKER_INVOKE_FAILED', 'MODEL_CALL_FAILED']) {
       expect(reasonText({ code: c, message: 'fallback' })).not.toBe('fallback');
     }
+  });
+});
+
+describe('amend 3 copy', () => {
+  it('has the steps-check and gate copy, and STEP_REQUIRED is gone', () => {
+    for (const c of ['STEPS_MIN', 'STEPS_CHECK_MISSING', 'STEPS_CHECK_STALE', 'STEPS_NOT_PLAUSIBLE', 'PLAN_TOO_THIN', 'STEPS_UNCHANGED', 'STEPS_CHECK_FAILED', 'STEP_NEEDS_EST', 'STEP_NEEDS_LOCATION', 'DEP_UNRESOLVED', 'MATERIALS_UNSET', 'TARGET_YEAR_MISSING']) {
+      expect(reasonText({ code: c, message: 'fallback' })).not.toBe('fallback');
+    }
+    expect(reasonText({ code: 'STEP_REQUIRED', message: 'server' })).toBe('server');
+    expect(reasonText({ code: 'STEPS_MIN', count: 2, min: 3 })).toBe('Add at least 3 steps (you have 2).');
+    expect(GAP_LABELS.STEPS_MIN).toBe('Add at least 3 steps');
+  });
+  it('has the seven per-row accept failure codes (moved from the Drafts panel)', () => {
+    for (const c of ['NOT_FOUND', 'NOT_PENDING', 'OUTDATED', 'UNRESOLVED_DEPENDENCY', 'ATTR_CONFLICT', 'TARGET_STEP_NOT_FOUND', 'INVALID']) {
+      expect(reasonText({ code: c, message: 'fallback' })).not.toBe('fallback');
+    }
+  });
+  it('heading text lives in one constant', () => {
+    expect(READY_HEADING).toBe('Ready for the workbench');
   });
 });
