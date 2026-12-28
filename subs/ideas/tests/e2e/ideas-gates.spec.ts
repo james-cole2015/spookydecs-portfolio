@@ -33,25 +33,80 @@ const refuse = (status: number, code: string | undefined, error: string, extra: 
   json: { success: false, error, ...(code ? { details: { code, reasons: [{ code, message: error, ...extra }], ...extra } } : {}) },
 });
 
-test('workflow page: a route (not admin-only) rendered from GATES; stages, rows, override note, table; linked from landing and detail', async ({ page }) => {
+test('workflow page: a route (not admin-only) rendered from GATES; lifecycle, transition cards, alternatives, collapsed reference; linked from landing and detail', async ({ page }) => {
   await page.goto('/workflow');
   await expect(page.getByTestId('workflow-page')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'How ideas move' })).toBeVisible();
-  await expect(page.getByTestId('stage-strip')).toContainText('Planning');
+  await expect(page.getByText('Understand what an idea needs before it can advance to the next stage.')).toBeVisible();
 
-  await test.step('every requirement row in GATES is on the page, and the table lists the same rows', async () => {
+  await test.step('lifecycle: four primary nodes with taglines, Passed as a separate dashed branch', async () => {
+    const strip = page.getByTestId('stage-strip');
+    for (const [stage, tag] of [['Idea', 'Capture'], ['Planning', 'Prepare'], ['Building', 'Execute'], ['Built', 'Complete']]) {
+      await expect(strip.getByTestId(`stage-node-${stage}`)).toContainText(stage);
+      await expect(strip.getByTestId(`stage-node-${stage}`)).toContainText(tag);
+    }
+    await expect(page.getByTestId('passed-branch').getByTestId('stage-node-Passed')).toBeVisible();
+    await expect(page.getByTestId('passed-connector')).toHaveCount(1);
+    await expect(page.getByTestId('passed-note')).toContainText('passed at any stage and restored later');
+    const built = await page.getByTestId('stage-node-Built').boundingBox();
+    const passed = await page.getByTestId('stage-node-Passed').boundingBox();
+    expect(passed!.y, 'Passed sits beneath the primary row').toBeGreaterThan(built!.y + built!.height);
+  });
+
+  await test.step('three transition cards with counts; every GATES row is on its card', async () => {
+    await expect(page.getByTestId('gate-Idea->Planning-count')).toHaveText(`${GATES['Idea->Planning'].requirements.length} requirements`);
+    await expect(page.getByTestId('gate-Planning->Building-count')).toHaveText(`${GATES['Planning->Building'].requirements.length} requirements`);
+    await expect(page.getByTestId('gate-Building->Built-count')).toHaveText('No prerequisites');
     for (const key of ['Idea->Planning', 'Planning->Building'] as const) {
       const section = page.getByTestId(`gate-${key}`);
-      for (const r of GATES[key].requirements) {
-        await expect(section.getByTestId(`gate-row-${r.id}`), `${key}: ${r.id}`).toBeVisible();
-      }
+      for (const r of GATES[key].requirements) await expect(section.getByTestId(`gate-row-${r.id}`), `${key}: ${r.id}`).toBeVisible();
     }
-    for (const r of allRequirements()) await expect(page.getByTestId(`gate-table-row-${r.id}`)).toBeVisible();
-    // The heading rename is on the Planning -> Building section; no step row under Idea -> Planning (WF-4).
+    await expect(page.getByTestId('gate-Idea->Planning').getByRole('heading', { name: 'Ready to plan' })).toBeVisible();
     await expect(page.getByTestId('gate-Planning->Building').getByRole('heading', { name: 'Ready for the workbench' })).toBeVisible();
+    await expect(page.getByTestId('gate-Building->Built').getByRole('heading', { name: 'Finish your build' })).toBeVisible();
     await expect(page.getByTestId('gate-Idea->Planning').getByTestId('gate-row-steps_min')).toHaveCount(0);
-    await expect(page.getByTestId('override-note')).toContainText('You can confirm the plausibility check yourself');
+    await expect(page.getByTestId('gate-Building->Built').getByTestId('no-prerequisites')).toContainText('no prerequisites');
     await expect(page.getByText('Add at least one step')).toHaveCount(0);
+  });
+
+  await test.step('card B separates project readiness (6) from system requirements (2); plausibility note is informational', async () => {
+    const b = page.getByTestId('gate-Planning->Building');
+    await expect(b.getByTestId('group-project-readiness').getByTestId('gate-rows').locator('li')).toHaveCount(6);
+    const system = b.getByTestId('group-system-requirements');
+    await expect(system.locator('li')).toHaveCount(2);
+    await expect(system.getByTestId('gate-row-window')).toContainText('March 1 \u2013 September 30');
+    await expect(system.getByTestId('gate-row-window')).toContainText('Automatically checked');
+    await expect(b.getByTestId('override-note')).toContainText('Manual plausibility confirmation');
+    await expect(b.getByTestId('override-note')).toContainText('recorded with the date');
+  });
+
+  await test.step('requirement rows are static: no buttons, links or inputs', async () => {
+    for (const key of ['Idea->Planning', 'Planning->Building'] as const) {
+      const section = page.getByTestId(`gate-${key}`);
+      await expect(section.locator('button, a, input, [role="button"], [role="checkbox"]')).toHaveCount(0);
+    }
+  });
+
+  await test.step('other ways to move an idea: one container, three informational rows', async () => {
+    const alt = page.getByTestId('gate-informational');
+    await expect(alt.getByRole('heading', { name: 'Other ways to move an idea' })).toBeVisible();
+    await expect(alt.locator('li')).toHaveCount(3);
+    for (const name of ['Send back', 'Pass', 'Restore']) await expect(alt).toContainText(name);
+    await expect(alt.locator('button, a')).toHaveCount(0);
+  });
+
+  await test.step('requirements reference is collapsed by default and expands', async () => {
+    await expect(page.getByText('Compare requirements across stages.')).toBeVisible();
+    await expect(page.getByTestId('gate-table')).toHaveCount(0);
+    const toggle = page.getByRole('button', { name: /Requirements reference/ });
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.getByTestId('gate-table')).toBeVisible();
+    for (const r of allRequirements()) await expect(page.getByTestId(`gate-table-row-${r.id}`)).toBeVisible();
+    await expect(page.getByTestId('gate-table-row-description')).toContainText('Required');
+    await expect(page.getByTestId('gate-table-row-description')).toContainText('Already met');
+    await expect(page.getByTestId('gate-table-row-steps_min')).toContainText('Not needed');
   });
 
   await test.step('landing links to it', async () => {
@@ -60,10 +115,12 @@ test('workflow page: a route (not admin-only) rendered from GATES; stages, rows,
     await page.waitForURL(/\/workflow$/);
   });
 
-  await test.step('390px: no horizontal page scroll', async () => {
+  await test.step('390px: no horizontal page scroll, with the reference expanded', async () => {
     await page.setViewportSize({ width: 390, height: 800 });
     await page.goto('/workflow');
     await expect(page.getByTestId('workflow-page')).toBeVisible();
+    await page.getByRole('button', { name: /Requirements reference/ }).click();
+    await expect(page.getByTestId('gate-table')).toBeVisible();
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(overflow).toBeLessThanOrEqual(1);
   });

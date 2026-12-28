@@ -1,115 +1,109 @@
-// "How ideas move" (#943): the five stages and the gate into each, rendered from config/gates.ts, the same
-// definitions the per-idea checklist uses. Static reference (no data), a route and not admin-only (decided 2026-12-28).
-import { Fragment, type ReactNode } from 'react';
+// "How ideas move" (#943): a workflow guide. The requirement rows are rendered from config/gates.ts (GATES), the
+// same definitions the per-idea checklist uses; display copy and page prose live in components/workflow.
+// Static reference (no data), a route and not admin-only (decided 2026-12-28).
 import { Link as RouterLink, useNavigate } from 'react-router-dom';
-import { Button, Table, TableBody, TableCell, TableColumn, TableHeader, TableRow } from '@heroui/react';
-import { ChevronRight } from 'lucide-react';
-import { Breadcrumbs, PageHeader, SectionCard, StatusChip } from '@spookydecs/ui';
-import { GATES, allRequirements, requirementColumn, type GateKey, type GateRequirement } from '../config/gates';
-import { READY_HEADING, STAGES, STAGE_COLOR } from '../config/lifecycle';
+import { Button } from '@heroui/react';
+import { CalendarClock, ClipboardList, Cog, Info, LayoutGrid } from 'lucide-react';
+import { Breadcrumbs, PageHeader } from '@spookydecs/ui';
+import { GATES } from '../config/gates';
+import { READY_HEADING } from '../config/lifecycle';
+import { LifecycleDiagram } from '../components/workflow/LifecycleDiagram';
+import { OtherTransitions } from '../components/workflow/OtherTransitions';
+import { RequirementsReference } from '../components/workflow/RequirementsReference';
+import { RequirementGroup, RequirementRow, TransitionCard } from '../components/workflow/TransitionCard';
+import { CARD_COPY, PLAUSIBILITY_NOTE, WORKFLOW_INTRO, groupRequirements, requirementCount } from '../components/workflow/workflowModel';
 
-function RequirementList({ reqs }: { reqs: GateRequirement[] }) {
-  return (
-    <ul className="flex flex-col gap-3" data-testid="gate-rows">
-      {reqs.map((r) => (
-        <li key={r.id} className="flex flex-col gap-0.5 text-small" data-testid={`gate-row-${r.id}`} data-codes={r.codes.join(' ')}>
-          <span className="font-medium text-foreground">{r.label}</span>
-          {r.detail && <span className="text-default-600">{r.detail}</span>}
-          <span className="text-tiny text-default-500">{r.where}</span>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function GateSection({ gateKey, title, children }: { gateKey: GateKey; title: string; children?: ReactNode }) {
-  const gate = GATES[gateKey];
-  return (
-    <div data-testid={`gate-${gateKey}`}>
-      <SectionCard id={gateKey === 'Planning->Building' ? 'ready' : undefined} title={title}>
-        <p className="mb-3 text-small text-default-600">{gate.summary}</p>
-        {gate.requirements.length > 0 && <RequirementList reqs={gate.requirements} />}
-        {children}
-      </SectionCard>
-    </div>
-  );
-}
+const plural = (n: number) => `${n} requirement${n === 1 ? '' : 's'}`;
+const SYSTEM_ICON: Record<string, JSX.Element> = {
+  window: <CalendarClock size={14} />,
+  slot: <LayoutGrid size={14} />,
+};
 
 export default function WorkflowPage() {
   const navigate = useNavigate();
-  const reqs = allRequirements();
+  const a = GATES['Idea->Planning'];
+  const b = GATES['Planning->Building'];
+  const c = GATES['Building->Built'];
+  const bGroups = groupRequirements('Planning->Building');
   return (
-    <div className="flex flex-col gap-4" data-testid="workflow-page">
-      <Breadcrumbs crumbs={[{ label: 'Ideas', to: '/' }, { label: 'How stages work' }]} />
-      <PageHeader
-        title="How ideas move"
-        subtitle="What each stage needs before the next one opens. These rules are the same ones the checklist on every idea uses."
-        actions={
-          <Button size="sm" variant="flat" onPress={() => navigate('/list')}>
-            Browse ideas
-          </Button>
-        }
-      />
-
-      <div className="flex flex-wrap items-center gap-2" aria-label="Stages" data-testid="stage-strip">
-        {STAGES.map((s, i) => (
-          <Fragment key={s}>
-            {i > 0 && <ChevronRight size={14} className="text-default-400" aria-hidden="true" />}
-            <StatusChip value={s} colorMap={STAGE_COLOR} />
-          </Fragment>
-        ))}
+    <div className="flex flex-col gap-8" data-testid="workflow-page">
+      <div className="flex flex-col gap-2">
+        <Breadcrumbs crumbs={[{ label: 'Ideas', to: '/' }, { label: 'How stages work' }]} />
+        <PageHeader
+          title="How ideas move"
+          subtitle={WORKFLOW_INTRO}
+          actions={
+            <Button size="sm" variant="flat" onPress={() => navigate('/list')}>
+              Browse ideas
+            </Button>
+          }
+        />
       </div>
 
-      <GateSection gateKey="Idea->Planning" title="Idea to Planning" />
+      <LifecycleDiagram />
 
-      <GateSection gateKey="Planning->Building" title={READY_HEADING}>
-        <div className="mt-4 rounded-medium border border-warning-200 p-3 text-small" data-testid="override-note">
-          <span className="font-semibold">You can confirm the plausibility check yourself.</span> If Check my steps says the plan has a gap
-          and you disagree, confirm the steps are plausible. The confirmation is recorded with the date and goes stale if you change the steps.
-        </div>
-      </GateSection>
+      <div className="flex flex-col gap-4">
+        <TransitionCard
+          testId="gate-Idea->Planning"
+          from={a.from}
+          to={a.to}
+          heading={CARD_COPY.ideaToPlanning.heading}
+          description={CARD_COPY.ideaToPlanning.description}
+          countLabel={plural(requirementCount('Idea->Planning'))}
+        >
+          <ul className="flex flex-col gap-3" data-testid="gate-rows">
+            {a.requirements.map((r) => (
+              <RequirementRow key={r.id} req={r} />
+            ))}
+          </ul>
+        </TransitionCard>
 
-      <GateSection gateKey="Building->Built" title="Building to Built" />
-
-      <SectionCard title="Send back, Pass, Restore">
-        <dl className="flex flex-col gap-3 text-small" data-testid="gate-informational">
-          <div>
-            <dt className="font-medium text-foreground">Send back</dt>
-            <dd className="text-default-600">Building returns to Planning and frees the bench slot. Asks for confirmation.</dd>
+        <TransitionCard
+          id="ready"
+          testId="gate-Planning->Building"
+          from={b.from}
+          to={b.to}
+          heading={READY_HEADING}
+          description={CARD_COPY.planningToBuilding.description}
+          countLabel={plural(requirementCount('Planning->Building'))}
+        >
+          <RequirementGroup title="Project readiness" icon={<ClipboardList size={14} />} count={bGroups.project.length}>
+            {bGroups.project.map((r) => (
+              <RequirementRow key={r.id} req={r} />
+            ))}
+          </RequirementGroup>
+          <RequirementGroup title="System requirements" icon={<Cog size={14} />} count={bGroups.system.length}>
+            {bGroups.system.map((r) => (
+              <RequirementRow key={r.id} req={r} icon={SYSTEM_ICON[r.id] ?? <Info size={14} />} />
+            ))}
+          </RequirementGroup>
+          <div className="flex gap-3 rounded-medium border border-divider bg-content2/40 p-3 text-small" data-testid="override-note">
+            <Info size={16} className="mt-0.5 shrink-0 text-default-500" aria-hidden="true" />
+            <div className="flex flex-col gap-0.5">
+              <span className="font-medium text-foreground">{PLAUSIBILITY_NOTE.title}</span>
+              <span className="text-default-600">{PLAUSIBILITY_NOTE.body}</span>
+            </div>
           </div>
-          <div>
-            <dt className="font-medium text-foreground">Pass</dt>
-            <dd className="text-default-600">{GATES['any->Passed'].summary}</dd>
-          </div>
-          <div>
-            <dt className="font-medium text-foreground">Restore</dt>
-            <dd className="text-default-600">Passed returns to Idea.</dd>
-          </div>
-        </dl>
-      </SectionCard>
+        </TransitionCard>
 
-      <SectionCard title="Required information by stage">
-        <div className="overflow-x-auto">
-          <Table aria-label="Required information by stage" removeWrapper data-testid="gate-table">
-            <TableHeader>
-              <TableColumn>INFORMATION</TableColumn>
-              <TableColumn>IDEA TO PLANNING</TableColumn>
-              <TableColumn>PLANNING TO BUILDING</TableColumn>
-              <TableColumn>WHERE TO FILL IT IN</TableColumn>
-            </TableHeader>
-            <TableBody>
-              {reqs.map((r) => (
-                <TableRow key={r.id} data-testid={`gate-table-row-${r.id}`}>
-                  <TableCell>{r.label}</TableCell>
-                  <TableCell>{requirementColumn(r, 'Idea->Planning')}</TableCell>
-                  <TableCell>{requirementColumn(r, 'Planning->Building')}</TableCell>
-                  <TableCell>{r.where}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
-      </SectionCard>
+        <TransitionCard
+          testId="gate-Building->Built"
+          from={c.from}
+          to={c.to}
+          heading={CARD_COPY.buildingToBuilt.heading}
+          description={CARD_COPY.buildingToBuilt.description}
+          countLabel="No prerequisites"
+          compact
+        >
+          <p className="text-small text-default-600" data-testid="no-prerequisites">
+            {CARD_COPY.buildingToBuilt.note}
+          </p>
+        </TransitionCard>
+      </div>
+
+      <OtherTransitions />
+
+      <RequirementsReference />
 
       <p className="text-small text-default-500">
         Back to <RouterLink to="/" className="text-primary hover:underline">Ideas</RouterLink>.
