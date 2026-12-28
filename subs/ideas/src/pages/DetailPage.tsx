@@ -135,6 +135,14 @@ export default function DetailPage() {
         onClose={() => {
           setWizardOpen(false);
           if (searchParams.get('complete')) stripCompleteParam();
+          // A completed build changes status; refetch so the page does not stay on Building.
+          getIdeaV2(idea.id)
+            .then((fresh) => {
+              if (fresh) setIdea(fresh);
+            })
+            .catch(() => {
+              /* keep the current copy; a reload will catch up */
+            });
         }}
       />
     </div>
