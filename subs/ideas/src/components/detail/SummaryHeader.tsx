@@ -6,10 +6,12 @@ import { useNavigate } from 'react-router-dom';
 import { Button, Chip, Textarea } from '@heroui/react';
 import { ConfirmDialog, SeasonChip, StatusChip, useToast } from '@spookydecs/ui';
 import { ApiError, putIdea } from '../../api/ideasApi';
-import { STAGE_COLOR, reasonText, type Idea } from '../../config/lifecycle';
+import { STALE_COPY, isStaleWrite } from '../../api/lifecycleApi';
+import { STAGE_COLOR, readUpdatedAt, reasonText, type Idea } from '../../config/lifecycle';
 import { StageActions } from '../StageActions';
 
-const BENCH_MAX = 3;
+/** Bench size shown in the header caption and the checklist's slot row (the server owns the real cap). */
+export const BENCH_MAX = 3;
 
 export function SummaryHeader({
   idea,
@@ -36,6 +38,7 @@ export function SummaryHeader({
   const ready = !!idea.ready_to_complete;
 
   function describeError(err: unknown): string[] {
+    if (err instanceof ApiError && isStaleWrite(err)) return [STALE_COPY];
     if (err instanceof ApiError && err.reasons.length > 0) return err.reasons.map((r) => reasonText(r));
     return [(err as Error).message || 'Something went wrong'];
   }
@@ -45,7 +48,7 @@ export function SummaryHeader({
     setRefusal([]);
     try {
       const text = reason.trim();
-      const { data } = await putIdea(idea, { status: 'Passed', ...(text ? { passed_reason: text } : {}) });
+      const { data } = await putIdea(idea, { status: 'Passed', ...(text ? { passed_reason: text } : {}) }, { expectedUpdatedAt: readUpdatedAt(idea) });
       toast.showSuccess('Passed on this idea');
       setPassOpen(false);
       setReason('');
@@ -60,7 +63,7 @@ export function SummaryHeader({
   async function restore() {
     setBusy(true);
     try {
-      const { data } = await putIdea(idea, { status: 'Idea' });
+      const { data } = await putIdea(idea, { status: 'Idea' }, { expectedUpdatedAt: readUpdatedAt(idea) });
       toast.showSuccess('Restored to Idea');
       onChanged(data);
     } catch (err) {

@@ -1,5 +1,5 @@
 // Shared per-row presentation helpers for the table and the phone card (#767).
-import { readinessFraction, workLoggedMin, type Idea } from '../config/lifecycle';
+import { ideaStageFraction, readinessFraction, readyToBuild, workLoggedMin, type Idea } from '../config/lifecycle';
 import { ideaStage } from '../lib/listFilters';
 
 export interface RowProgress {
@@ -9,7 +9,8 @@ export interface RowProgress {
 }
 
 /**
- * Idea/Planning: plan readiness from `plan_gaps` (X of 6). Building: steps done / steps.
+ * Planning: the seven content criteria (`plan_gaps` + the server's `steps_gate_ok`), N/7. Idea: target year +
+ * robust description, N/2. Building: steps done / steps.
  * Built/Passed: none.
  */
 export function rowProgress(idea: Idea): RowProgress | null {
@@ -20,9 +21,13 @@ export function rowProgress(idea: Idea): RowProgress | null {
     const done = steps.filter((s) => s.status === 'done').length;
     return { fraction: done / steps.length, label: `${done}/${steps.length} steps`, ready: done === steps.length };
   }
-  if (stage === 'Idea' || stage === 'Planning') {
-    const r = readinessFraction(idea.plan_gaps, steps.length);
-    return { fraction: r.fraction, label: `${r.met}/${r.total}`, ready: !!idea.plan_ready };
+  if (stage === 'Idea') {
+    const r = ideaStageFraction(idea);
+    return { fraction: r.fraction, label: `${r.met}/${r.total}`, ready: r.met === r.total };
+  }
+  if (stage === 'Planning') {
+    const r = readinessFraction(idea.plan_gaps, steps.length, { stepsGateOk: idea.steps_gate_ok === true });
+    return { fraction: r.fraction, label: `${r.met}/${r.total}`, ready: readyToBuild(idea) };
   }
   return null;
 }

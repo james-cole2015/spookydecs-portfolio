@@ -64,5 +64,7 @@ test('edit page: steps, paste-a-list, materials round-trip; no server-managed fi
     expect(steps[2].est_min).toBe(45);
     expect(steps[2].depends_on).toEqual([steps[0].step_id]);
     expect(item.plan_gaps?.some((g: any) => g.code === 'STEP_NEEDS_EST')).toBe(true);
+    // Not startable: plan gaps remain and no steps check or override exists.
+    expect(item.steps_gate_ok).toBe(false);
   });
 });

@@ -1,4 +1,4 @@
-import { test, expect, sentinelName } from './fixtures';
+import { test, expect, sentinelName, seedPlanReadyIdea, seedSteps, TEST_TODAY } from './fixtures';
 import { STORAGE_STATE_PATH } from './global-setup';
 
 test.use({ storageState: STORAGE_STATE_PATH });
@@ -34,7 +34,14 @@ test('detail: Idea stage is read-only with a checklist, Edit and Pass; nothing i
   await expect(page.getByRole('heading', { name: title })).toBeVisible();
   await expect(page.getByTestId('stage-stepper')).toBeVisible();
   await expect(page.getByTestId('ready-checklist')).toBeVisible();
-  await expect(page.getByText('Add at least one step')).toBeVisible();
+  // #943: Idea -> Planning needs a target year and a robust description, no step; the heading is the new one.
+  await expect(page.getByTestId('ready-checklist').getByRole('heading', { name: 'Ready for the workbench' })).toBeVisible();
+  await expect(page.getByText('To move to Planning')).toBeVisible();
+  await expect(page.getByTestId('check-target_year')).toBeVisible();
+  await expect(page.getByTestId('check-description')).toBeVisible();
+  await expect(page.getByTestId('check-steps_min')).toHaveCount(0);
+  await expect(page.getByText('Add at least one step')).toHaveCount(0);
+  await expect(page.getByTestId('how-stages-work')).toHaveAttribute('href', '/workflow');
   await expect(page.getByRole('button', { name: 'Complete build' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Add Session' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Add Step' })).toHaveCount(0);
@@ -77,19 +84,10 @@ test('detail: Pass with a reason, then Restore (PUTs carry title and season)', a
 
 test('detail: Building idea with all steps done shows the ready banner; wizard opens from button and ?complete=1', async ({ page, ideas }) => {
   const { api } = ideas;
-  const { id, title } = await create(api, { target_year: 2027 });
-  // Season is closed on dev until Mar 1: seed through the API with the dev-only _test_today (D27).
-  await put(api, id, title, {
-    target_year: 2027,
-    materials_none: true,
-    build_instructions: [{ step_id: STEP_ID, title: 'Cut', est_min: 30, location: 'indoor', status: 'done' }],
-  });
-  await put(api, id, title, {
-    status: 'Planning',
-    description: 'A six foot tall foam tombstone with a carved weathered face, standing near the front walk, painted charcoal grey with moss green accents and a faint glow at night.',
-    description_check: { what: true, size: true, where: true, look: true },
-  });
-  await put(api, id, title, { status: 'Building', _test_today: '2027-04-01' });
+  // Season is closed on dev until Mar 1: seed through the API with the dev-only _test_today (D27). Planning -> Building
+  // needs >= 3 steps (done steps count) and the steps override, stamped by its own PUT after the final steps (#943).
+  const { id, title } = await seedPlanReadyIdea(api, 'Detail', { steps: seedSteps(3, true, 'done') });
+  await put(api, id, title, { status: 'Building', _test_today: TEST_TODAY });
 
   await page.goto(`/${id}`);
   await page.waitForLoadState('networkidle');

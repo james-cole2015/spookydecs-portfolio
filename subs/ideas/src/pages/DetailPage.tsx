@@ -15,8 +15,9 @@ import { DetailsTab } from '../components/detail/DetailsTab';
 import { IgorTab } from '../components/detail/IgorTab';
 import { PlanTab } from '../components/detail/PlanTab';
 import { ReadyChecklist } from '../components/detail/ReadyChecklist';
+import { StepsCheckPanel } from '../components/gates/StepsCheckPanel';
 import { StageStepper } from '../components/detail/StageStepper';
-import { SummaryHeader } from '../components/detail/SummaryHeader';
+import { BENCH_MAX, SummaryHeader } from '../components/detail/SummaryHeader';
 import { WorkLogTab } from '../components/detail/WorkLogTab';
 
 export default function DetailPage() {
@@ -46,8 +47,9 @@ export default function DetailPage() {
           return;
         }
         setIdea(fetched);
-        if (fetched.status === 'Building') {
-          // UI-7: one listIdeas() call; replaced when Griswold #787 exposes the shared count.
+        if (fetched.status === 'Building' || fetched.status === 'Planning') {
+          // UI-7: one listIdeas() call; replaced when Griswold #787 exposes the shared count. Planning ideas use it
+          // for the checklist's bench-slot row (#943); a failure just leaves that row at "checked when you start".
           listIdeasV2()
             .then((all) => setBenchCount(all.filter((i) => i.status === 'Building').length))
             .catch(() => {
@@ -108,7 +110,8 @@ export default function DetailPage() {
       <SummaryHeader idea={idea} benchCount={benchCount} onChanged={setIdea} onCompleteBuild={openWizard} />
       <StageStepper idea={idea} />
       <Banners idea={idea} onCompleteBuild={openWizard} />
-      <ReadyChecklist idea={idea} />
+      <ReadyChecklist idea={idea} ctx={{ buildingCount: benchCount, maxSlots: BENCH_MAX }} onChanged={setIdea} />
+      <StepsCheckPanel idea={idea} onChanged={setIdea} />
 
       <Tabs
         aria-label="Idea sections"

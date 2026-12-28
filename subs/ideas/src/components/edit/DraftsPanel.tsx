@@ -12,17 +12,6 @@ import { refusalText } from './ScratchpadCard';
 
 const POLL_MS = 3000;
 
-/** Per-row accept failure codes (DR2). Local: only three REASON_COPY lines may be added by #927. */
-const ROW_FAILURE_COPY: Record<string, string> = {
-  NOT_FOUND: 'This draft no longer exists.',
-  NOT_PENDING: 'This draft was already handled.',
-  OUTDATED: 'The description changed, so this draft is out of date.',
-  UNRESOLVED_DEPENDENCY: 'This draft depends on a step that is not in the plan.',
-  ATTR_CONFLICT: 'That step already has a different value set.',
-  TARGET_STEP_NOT_FOUND: 'The step this draft was for no longer exists. Reject it.',
-  INVALID: 'This draft is not valid and cannot be added.',
-};
-
 const OUTDATED_COPY: Record<string, string> = {
   description_changed: 'Description changed',
   superseded: 'Replaced by a newer Tidy up',
@@ -328,7 +317,7 @@ export default function DraftsPanel({ idea, dirty, onSaveFirst, onChanged, adopt
 function failureMap(rows: FailedRow[]): Record<string, string> {
   const m: Record<string, string> = {};
   for (const r of rows) {
-    m[r.proposal_id] = ROW_FAILURE_COPY[r.code] ?? reasonText({ code: r.code, message: r.message });
+    m[r.proposal_id] = reasonText({ code: r.code, message: r.message });
   }
   return m;
 }

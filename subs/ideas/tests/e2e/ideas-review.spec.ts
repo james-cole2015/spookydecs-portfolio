@@ -29,6 +29,8 @@ async function create(api: any, title: string) {
 const body = (id: string, title: string, extra: Record<string, unknown>) => ({ id, title, season: SEASON, ...extra });
 
 const steps = [{ title: 'Cut the pieces', est_min: 60, location: 'indoor', status: 'pending' }];
+// Planning -> Building needs >= 3 steps (the target-passed Planning seed only enters Planning, which needs none).
+const buildSteps = ['Cut the pieces', 'Paint the pieces', 'Mount the gate'].map((title) => ({ title, est_min: 60, location: 'indoor', status: 'pending' }));
 
 test('stale review: keep, pass, carry-to, send back', async ({ page, ideas }) => {
   const { api } = ideas;
@@ -53,9 +55,11 @@ test('stale review: keep, pass, carry-to, send back', async ({ page, ideas }) =>
   await test.step('seed carry-over Building idea (in-season _test_today)', async () => {
     ids.carry = await create(api, carry);
     const year = new Date().getUTCFullYear() + 1;
-    const common = { description: LONG_DESC, description_check: { what: true, size: true, where: true, look: true }, build_instructions: steps, materials_none: true, target_year: year };
+    const common = { description: LONG_DESC, description_check: { what: true, size: true, where: true, look: true }, build_instructions: buildSteps, materials_none: true, target_year: year };
     const toPlanning = await put(api, body(ids.carry, carry, { ...common, status: 'Planning', _test_today: `${year}-04-01` }));
-    const toBuilding = toPlanning.status < 300 ? await put(api, body(ids.carry, carry, { status: 'Building', _test_today: `${year}-04-01` })) : toPlanning;
+    // The steps override is its own PUT, after the final steps (the server binds it to their hash).
+    const attested = toPlanning.status < 300 ? await put(api, body(ids.carry, carry, { steps_attested: true, _test_today: `${year}-04-01` })) : toPlanning;
+    const toBuilding = attested.status < 300 ? await put(api, body(ids.carry, carry, { status: 'Building', _test_today: `${year}-04-01` })) : attested;
     carrySeeded = toBuilding.status < 300;
     if (!carrySeeded) console.log(`[ideas-review] carry-over seed refused: ${JSON.stringify(toBuilding.body).slice(0, 300)}`);
   });

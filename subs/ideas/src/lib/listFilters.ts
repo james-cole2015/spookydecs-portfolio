@@ -1,6 +1,6 @@
 // Pure list-page logic (#767): URL param parsing (UC3) + filter/sort pipeline.
-// Derived flags (stale, plan_ready, ready_to_complete) are read from the server, never recomputed.
-import { STAGES, toStage, pendingCount, type Idea, type Stage } from '../config/lifecycle';
+// Derived flags (stale, plan_ready, steps_gate_ok, ready_to_complete) are read from the server, never recomputed.
+import { STAGES, toStage, pendingCount, readyToBuild, type Idea, type Stage } from '../config/lifecycle';
 
 export type StageTab = 'active' | Stage;
 export type ListSort = 'newest' | 'oldest' | 'az' | 'target';
@@ -89,7 +89,7 @@ export function applyListFilters(ideas: Idea[], p: ListParams): ListResult {
     if (!st) return false;
     if (p.stage === 'active' ? !ACTIVE_STAGES.includes(st) : st !== p.stage) return false;
     if (p.season !== 'all' && idea.season !== p.season) return false;
-    if (p.planNeeds && !(st === 'Planning' && !idea.plan_ready)) return false;
+    if (p.planNeeds && !(st === 'Planning' && !readyToBuild(idea))) return false;
     if (p.ready && !(st === 'Building' && idea.ready_to_complete)) return false;
     if (p.drafts && pendingCount(idea) <= 0) return false;
     if (q) {
