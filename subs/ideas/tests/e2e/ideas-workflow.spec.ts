@@ -207,15 +207,12 @@ test('workbench: Complete Build wizard (2 units + remainder idea) -> Built, item
     expect(remainder, 'remainder idea').toBeTruthy();
     expect(remainder).toMatchObject({ status: 'Idea', remaining_units: 3, target_year: YEAR });
     expect(remainder.notes).toContain('shapes cut, unpainted');
-    // [592] Step progress carries over; step_ids are fresh. GET-one runs the step_id read-repair backfill.
+    // [592] Step progress carries over; step_ids are copied with the steps (PD4).
     const source = await getIdea(api, idea.id);
     const carried = (await getIdea(api, remainder.id)).build_instructions;
     expect(carried.map((s: any) => [s.title, s.status])).toEqual(steps.map((s) => [s.title, s.status]));
-    const sourceIds = new Set(source.build_instructions.map((s: any) => s.step_id));
-    for (const s of carried) {
-      expect(s.step_id).toBeTruthy();
-      expect(sourceIds.has(s.step_id)).toBe(false);
-    }
+    expect(carried.map((s: any) => s.step_id)).toEqual(source.build_instructions.map((s: any) => s.step_id));
+    expect(remainder.build_sessions ?? []).toHaveLength(0);
   });
 
   await test.step('Events - items get source_idea_id and the finance acquisition row appears', async () => {

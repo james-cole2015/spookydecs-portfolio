@@ -25,6 +25,7 @@ import { createItem, createIdea, updateIdea, updateItem, getIdeaCosts } from '..
 import { CLASS_TYPES, ITEMS_BASE_URL, type Idea } from '../config/ideasConfig';
 import { PACK_MODE_OPTIONS, STORAGE_LOCATIONS, packModeToStorageFlags } from '../config/packMode';
 import { formatDate } from '../lib/format';
+import { copyMaterialsForRemainder, copyStepsForRemainder, remainderTargetYear } from '../lib/remainder';
 import { usePhotoUpload, DeploymentIntakePrompt, Stepper } from '@spookydecs/ui';
 
 const WIZARD_STEPS = ['Date', 'Item', 'Review'];
@@ -267,21 +268,15 @@ export function BuildCompleteWizard({
               description: idea.description || '',
               link: idea.link || '',
               tags: idea.tags || [],
-              materials: (idea.materials || []).map((m) =>
-                typeof m === 'string' ? { name: m, done: false } : { name: m.name, done: false },
-              ),
+              materials: copyMaterialsForRemainder(idea.materials as never),
               notes: stateNote ? `${backlink}\n\n${stateNote}` : backlink,
-              // Carry step progress over so the remainder resumes where the
-              // original left off. step_id is dropped so the backend assigns
-              // fresh ones — build_sessions anchor to a step_id per idea.
-              build_instructions: (idea.build_instructions || []).map(
-                ({ step_id: _stepId, ...step }) => step,
-              ),
+              // Carry step progress over WITH step_ids (valid in a new record; keeps depends_on
+              // resolvable). build_sessions are deliberately not copied.
+              build_instructions: copyStepsForRemainder(idea.build_instructions as never),
               remaining_units: remainder,
               status: 'Idea',
-              // The remainder is the same build, so it keeps the parent's target year (the
-              // user may change it on the edit page). Never send null (server 400s).
-              ...(typeof parentTargetYear === 'number' ? { target_year: parentTargetYear } : {}),
+              // Same build year, but only when still current or future (a past year 400s); never null.
+              ...remainderTargetYear(parentTargetYear),
             } as unknown as Partial<Idea>); // legacy Idea type predates v2 statuses
             setRemainderIdeaId(remainderResult?.id || '');
           } catch (remainderErr) {
