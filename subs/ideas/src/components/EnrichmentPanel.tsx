@@ -20,7 +20,8 @@ import { useEffect, useState } from 'react';
 import { Accordion, AccordionItem, Button, Chip, Spinner } from '@heroui/react';
 import { Wand2, RefreshCw } from 'lucide-react';
 import { PhotoLightbox, useResumablePoll, useToast, type LightboxPhoto } from '@spookydecs/ui';
-import { getIdea, startEnrichment } from '../api/ideasApi';
+import { ApiError, getIdea, startEnrichment } from '../api/ideasApi';
+import { REASON_COPY } from '../config/lifecycle';
 import type { AgentEnrichment, EnrichmentLink, EnrichmentStep } from '../config/ideasConfig';
 
 const POLL_FAST_INTERVAL_MS = 4000;
@@ -33,6 +34,19 @@ const SUB_AGENT_ROWS = [
   { key: 'purchase_links', label: 'Purchase Links' },
   { key: 'research', label: 'Research' },
 ];
+
+/** Copy for `description_unmet` / `unmet[]` codes (drafting DR9). */
+const UNMET_COPY: Record<string, string> = {
+  what: 'Say what it is.',
+  size: 'Give its size.',
+  where: 'Say where it goes.',
+  look: 'Describe how it looks.',
+  length: 'Write a longer description.',
+};
+
+function unmetLines(unmet?: string[]): string[] {
+  return (unmet ?? []).map((u) => UNMET_COPY[u] ?? u);
+}
 
 function titleCase(raw: string): string {
   return raw.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
@@ -229,15 +243,24 @@ export function EnrichmentPanel({
   ideaId,
   initial,
   readOnly = false,
+  descriptionRobust,
+  descriptionUnmet,
 }: {
   ideaId: string;
   initial?: AgentEnrichment;
+  /** Server-derived (DR9). `false` disables Ask Igor; absent = unknown, button stays enabled. */
+  descriptionRobust?: boolean;
+  /** Unmet description criteria (`what|size|where|look|length`) shown while the gate is closed. */
+  descriptionUnmet?: string[];
   /** Suppress the "Ask Igor" / "Re-fetch" trigger buttons (matrix: agent_enrichment readonly). */
   readOnly?: boolean;
 }) {
   const toast = useToast();
   const [ae, setAe] = useState<AgentEnrichment | undefined>(initial);
   const [starting, setStarting] = useState(false);
+  const [refusal, setRefusal] = useState<string[]>([]);
+  const gateClosed = descriptionRobust === false;
+  const gateLines = [REASON_COPY.DESCRIPTION_NOT_ROBUST, ...unmetLines(descriptionUnmet)];
 
   const { pastCeiling, checkingNow, startPolling, stopPolling, checkNow } = useResumablePoll({
     fastIntervalMs: POLL_FAST_INTERVAL_MS,
@@ -262,6 +285,7 @@ export function EnrichmentPanel({
 
   async function handleEnrich() {
     setStarting(true);
+    setRefusal([]);
     try {
       await startEnrichment(ideaId);
       const startedAt = new Date().toISOString();
@@ -272,7 +296,14 @@ export function EnrichmentPanel({
       });
       startPolling(startedAt);
     } catch (err) {
-      toast.showError((err as Error).message || 'Igor failed to start');
+      const robust = err instanceof ApiError ? err.reasons.find((r) => r.code === 'DESCRIPTION_NOT_ROBUST') : undefined;
+      if (robust) {
+        // Server refusal (shown even if the button was forced): reasons[] / unmet[] via copy.
+        const unmet = (robust.unmet as string[] | undefined) ?? (err as ApiError).details?.unmet;
+        setRefusal([REASON_COPY.DESCRIPTION_NOT_ROBUST, ...unmetLines(unmet)]);
+      } else {
+        toast.showError((err as Error).message || 'Igor failed to start');
+      }
     } finally {
       setStarting(false);
     }
@@ -325,10 +356,18 @@ export function EnrichmentPanel({
                   startContent={<Wand2 size={16} />}
                   onPress={handleEnrich}
                   isLoading={starting}
+                  isDisabled={gateClosed}
                   className="w-fit"
                 >
                   Ask Igor
                 </Button>
+              )}
+              {!readOnly && (gateClosed || refusal.length > 0) && (
+                <ul className="list-disc pl-5 text-small text-warning-700 dark:text-warning" data-testid="igor-gate-reason">
+                  {(refusal.length > 0 ? refusal : gateLines).map((l, i) => (
+                    <li key={i}>{l}</li>
+                  ))}
+                </ul>
               )}
             </>
           )}
@@ -366,6 +405,7 @@ export function EnrichmentPanel({
                     startContent={<RefreshCw size={14} />}
                     onPress={handleEnrich}
                     isLoading={starting}
+                    isDisabled={gateClosed}
                   >
                     Re-fetch
                   </Button>
@@ -401,6 +441,7 @@ export function EnrichmentPanel({
                   startContent={<RefreshCw size={16} />}
                   onPress={handleEnrich}
                   isLoading={starting}
+                  isDisabled={gateClosed}
                   className="w-fit"
                 >
                   Re-fetch
