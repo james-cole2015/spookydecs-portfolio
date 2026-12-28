@@ -25,7 +25,9 @@ import { createItem, createIdea, updateIdea, updateItem, getIdeaCosts } from '..
 import { CLASS_TYPES, ITEMS_BASE_URL, type Idea } from '../config/ideasConfig';
 import { PACK_MODE_OPTIONS, STORAGE_LOCATIONS, packModeToStorageFlags } from '../config/packMode';
 import { formatDate } from '../lib/format';
-import { usePhotoUpload, DeploymentIntakePrompt } from '@spookydecs/ui';
+import { usePhotoUpload, DeploymentIntakePrompt, Stepper } from '@spookydecs/ui';
+
+const WIZARD_STEPS = ['Date', 'Item', 'Review'];
 
 const todayIso = () => new Date().toISOString().slice(0, 10);
 
@@ -106,6 +108,7 @@ export function BuildCompleteWizard({
   const [photoState, setPhotoState] = useState<'idle' | 'saving' | 'done'>('idle');
   const [photoError, setPhotoError] = useState('');
 
+  const parentTargetYear = (idea as { target_year?: unknown }).target_year;
   const fields = useMemo(() => specFields(cls, classType), [cls, classType]);
 
   function parseUnits(): number | null {
@@ -250,8 +253,8 @@ export function BuildCompleteWizard({
 
       // [592] Spin off a new idea for units left partially complete, so the
       // unfinished work carries into a future season instead of getting lost
-      // when this idea goes terminal. Lands in "Considering" — non-terminal
-      // and excluded from the #591 Workbench WIP cap.
+      // when this idea goes terminal. Lands as a fresh `Idea` (#770), not counted as
+      // an active build, for the same target year as its parent.
       if (hasRemainder) {
         const remainder = parseRemainderUnits();
         if (remainder !== null) {
@@ -275,8 +278,11 @@ export function BuildCompleteWizard({
                 ({ step_id: _stepId, ...step }) => step,
               ),
               remaining_units: remainder,
-              status: 'Considering',
-            });
+              status: 'Idea',
+              // The remainder is the same build, so it keeps the parent's target year (the
+              // user may change it on the edit page). Never send null (server 400s).
+              ...(typeof parentTargetYear === 'number' ? { target_year: parentTargetYear } : {}),
+            } as unknown as Partial<Idea>); // legacy Idea type predates v2 statuses
             setRemainderIdeaId(remainderResult?.id || '');
           } catch (remainderErr) {
             console.error(`[592] Failed to create remainder idea for idea=${idea.id}:`, remainderErr);
@@ -321,22 +327,7 @@ export function BuildCompleteWizard({
         <ModalHeader className="flex flex-col gap-1">
           Complete Build
           {step < 4 && (
-            <div className="flex items-center gap-2 text-tiny text-default-400">
-              {[1, 2, 3].map((n) => (
-                <span
-                  key={n}
-                  className={`flex h-6 w-6 items-center justify-center rounded-full ${
-                    n === step
-                      ? 'bg-primary text-white'
-                      : n < step
-                      ? 'bg-primary/30 text-primary'
-                      : 'bg-default-100'
-                  }`}
-                >
-                  {n}
-                </span>
-              ))}
-            </div>
+            <Stepper showCount compact className="mt-1 mb-0" steps={WIZARD_STEPS} current={step} />
           )}
         </ModalHeader>
         <ModalBody className="gap-4">
@@ -484,8 +475,8 @@ export function BuildCompleteWizard({
                     onValueChange={setRemainderState}
                   />
                   <p className="text-tiny text-default-500">
-                    A new idea will be created for the remaining units, set to "Considering" so it
-                    doesn't count as an active build.
+                    A new idea will be created for the remaining units, so it doesn't count as an
+                    active build.
                   </p>
                 </div>
               )}
