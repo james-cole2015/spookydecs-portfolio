@@ -9,6 +9,9 @@ export interface ProposalsSlotProps {
   onSaveFirst: () => Promise<boolean>;
   /** Hand the page a fresh server record (editors re-seed and adopt its updated-at). */
   onChanged: (next: Idea) => void;
+  /** The page draft's scratchpad (saved with the page's Save); #927 edits it through onScratchpadChange. */
+  scratchpad: string;
+  onScratchpadChange: (next: string) => void;
 }
 
 export default function ProposalsSlot(_props: ProposalsSlotProps) {

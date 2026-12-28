@@ -198,3 +198,18 @@ export function dropStepRefs(draft: Pick<EditDraft, 'steps' | 'materials'>, step
     ),
   };
 }
+
+export type CardKey = 'basics' | 'description' | 'steps' | 'materials';
+
+/**
+ * Best-effort routing of a handler validation message to the card it is about. Materials are tested
+ * before steps: "materials[i].needed_for references unknown step_id" mentions both and belongs to Materials.
+ */
+export function cardFor(message: string): CardKey | undefined {
+  const m = message.toLowerCase();
+  if (/description/.test(m)) return 'description';
+  if (/material|needed_for/.test(m)) return 'materials';
+  if (/step|build_instructions|depends_on/.test(m)) return 'steps';
+  if (/title|season|target|link|tag|cost|units|notes/.test(m)) return 'basics';
+  return undefined;
+}

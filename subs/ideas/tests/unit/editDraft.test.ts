@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Idea } from '../../src/config/lifecycle';
-import { buildPatch, canAutoReapply, dropStepRefs, mergeBuildingSteps, overlayMine, seedDraft } from '../../src/components/edit/draft';
+import { buildPatch, cardFor, canAutoReapply, dropStepRefs, mergeBuildingSteps, overlayMine, seedDraft } from '../../src/components/edit/draft';
 
 const idea = (over: Partial<Idea> = {}): Idea =>
   ({
@@ -64,5 +64,34 @@ describe('Building merge and conflicts', () => {
     expect(out.steps.map((s) => s.step_id)).toEqual(['b']);
     expect(out.steps[0].depends_on).toEqual([]);
     expect(out.materials[1].needed_for).toEqual([]);
+  });
+});
+
+describe('scratchpad in the draft', () => {
+  it('seeds from the record, is sent with Save, and is omitted when the record has none', () => {
+    const i = idea({ scratchpad: 'notes to tidy' });
+    const d = seedDraft(i);
+    expect(d.scratchpad).toBe('notes to tidy');
+    expect(buildPatch(d, i)).toHaveProperty('scratchpad', 'notes to tidy');
+    expect(buildPatch(seedDraft(idea()), idea())).not.toHaveProperty('scratchpad');
+  });
+  it('an edit makes the draft dirty against the base and is sent', () => {
+    const i = idea({ scratchpad: 'a' });
+    const base = seedDraft(i);
+    const d = { ...base, scratchpad: 'a b' };
+    expect(canAutoReapply(base, d, { ...base, notes: 'x' })).toBe(true);
+    expect(buildPatch(d, i)).toHaveProperty('scratchpad', 'a b');
+  });
+});
+
+describe('cardFor', () => {
+  it('routes materials needed_for before steps', () => {
+    expect(cardFor('materials[0].needed_for references unknown step_id')).toBe('materials');
+  });
+  it('routes the other areas', () => {
+    expect(cardFor('build_instructions[1].depends_on invalid')).toBe('steps');
+    expect(cardFor('description too short')).toBe('description');
+    expect(cardFor('title is required')).toBe('basics');
+    expect(cardFor('boom')).toBeUndefined();
   });
 });

@@ -17,6 +17,8 @@ import ProposalsSlot from '../components/edit/ProposalsSlot';
 import {
   buildPatch,
   canAutoReapply,
+  cardFor,
+  type CardKey,
   dropStepRefs,
   isDirty,
   mergeBuildingSteps,
@@ -24,18 +26,6 @@ import {
   seedDraft,
   type EditDraft,
 } from '../components/edit/draft';
-
-type CardKey = 'basics' | 'description' | 'steps' | 'materials';
-
-/** Best-effort routing of a handler validation message to the card it is about (inline, per field area). */
-function cardFor(message: string): CardKey | undefined {
-  const m = message.toLowerCase();
-  if (/description/.test(m)) return 'description';
-  if (/step|build_instructions|depends_on/.test(m)) return 'steps';
-  if (/material|needed_for/.test(m)) return 'materials';
-  if (/title|season|target|link|tag|cost|units|notes/.test(m)) return 'basics';
-  return undefined;
-}
 
 export default function EditPage() {
   const { id } = useParams<{ id: string }>();
@@ -301,7 +291,14 @@ export default function EditPage() {
           onChange={(p) => patchDraft(p)}
         />
         <ReadyToBuildCard idea={idea} dirty={dirty} todos={todos} />
-        <ProposalsSlot idea={idea} dirty={dirty} onSaveFirst={onSaveFirst} onChanged={adopt} />
+        <ProposalsSlot
+          idea={idea}
+          dirty={dirty}
+          onSaveFirst={onSaveFirst}
+          onChanged={adopt}
+          scratchpad={draft.scratchpad ?? ''}
+          onScratchpadChange={(next) => patchDraft({ scratchpad: next })}
+        />
       </div>
 
       <div className="fixed inset-x-0 bottom-0 z-30 border-t border-divider bg-background/95 px-4 py-2 backdrop-blur">
