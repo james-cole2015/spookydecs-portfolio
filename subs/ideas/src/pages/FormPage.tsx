@@ -1,118 +1,69 @@
-// New idea creation form. URL: /create only — editing an existing idea is now
-// done inline on DetailPage (#601); this page no longer handles /:id/edit.
+// New idea creation form (#770): a title, an explicitly chosen season (no default) and an
+// optional photo, then straight to the edit page (/:id/edit, #926) for everything else.
 import { useState } from 'react';
-import { useForm, Controller } from 'react-hook-form';
 import { useNavigate } from 'react-router-dom';
-import {
-  Button,
-  Input,
-  Textarea,
-  Select,
-  SelectItem,
-  Card,
-  CardBody,
-  CardHeader,
-} from '@heroui/react';
+import { Button, Input, Card, CardBody } from '@heroui/react';
 import { ArrowLeft, X } from 'lucide-react';
 import { useToast, usePhotoUpload, SpookyImage } from '@spookydecs/ui';
 import { createIdea } from '../api/ideasApi';
-import { SEASONS, USER_STATUSES, type Idea } from '../config/ideasConfig';
 
-interface FormValues {
-  title: string;
-  season: string;
-  status: string;
-  description: string;
-  link: string;
-  tags: string;
-  notes: string;
-  estimated_cost: string;
-  remaining_units: string;
-  build_start: string;
-  build_complete: string;
-  item_id: string;
-}
+// `Shared` stays valid on records but is not offered when creating (D4).
+const CREATE_SEASONS = ['Halloween', 'Christmas'] as const;
+type CreateSeason = (typeof CREATE_SEASONS)[number];
 
 export default function FormPage() {
   const navigate = useNavigate();
   const toast = useToast();
   const { uploadFiles } = usePhotoUpload();
 
-  const {
-    register,
-    handleSubmit,
-    control,
-    formState: { errors, isSubmitting },
-  } = useForm<FormValues>({
-    defaultValues: {
-      title: '',
-      season: '',
-      status: 'Considering',
-      description: '',
-      link: '',
-      tags: '',
-      notes: '',
-      estimated_cost: '',
-      remaining_units: '',
-      build_start: '',
-      build_complete: '',
-      item_id: '',
-    },
-  });
-
+  const [title, setTitle] = useState('');
+  const [season, setSeason] = useState<CreateSeason | ''>('');
   const [files, setFiles] = useState<File[]>([]);
+  const [attempted, setAttempted] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
 
-  async function uploadPhotos(ideaId: string, seasonVal: string) {
-    if (!files.length) return;
-    await uploadFiles(files, {
-      context: 'idea',
-      photo_type: 'catalog',
-      category: 'inspiration',
-      entityId: ideaId,
-      season: seasonVal || 'Shared',
-    });
-  }
+  const titleMissing = !title.trim();
+  const seasonMissing = !season;
+  const canCreate = !titleMissing && !seasonMissing;
 
-  async function onSubmit(values: FormValues) {
-    const body: Partial<Idea> = {
-      title: values.title.trim(),
-      season: values.season,
-      status: values.status as Idea['status'],
-      description: values.description.trim(),
-      link: values.link.trim(),
-      notes: values.notes.trim(),
-      tags: values.tags
-        .split(',')
-        .map((t) => t.trim())
-        .filter(Boolean),
-      estimated_cost: values.estimated_cost.trim() ? parseFloat(values.estimated_cost) : null,
-      remaining_units: values.remaining_units.trim() ? parseInt(values.remaining_units, 10) : null,
-      build_start: values.build_start || '',
-      build_complete: values.build_complete || '',
-      item_id: values.item_id.trim(),
-    };
-
+  async function onSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setAttempted(true);
+    setError('');
+    if (!canCreate) return;
+    setSaving(true);
     try {
-      const result = await createIdea(body);
+      // `status` is omitted on purpose: the server defaults a new idea to `Idea` (C1).
+      const result = await createIdea({ title: title.trim(), season });
       const createdId = result.id;
       if (files.length && createdId) {
         try {
-          await uploadPhotos(createdId, values.season);
+          await uploadFiles(files, {
+            context: 'idea',
+            photo_type: 'catalog',
+            category: 'inspiration',
+            entityId: createdId,
+            season,
+          });
         } catch (uploadErr) {
           toast.showWarning('Idea created (photo upload failed: ' + (uploadErr as Error).message + ')');
-          navigate(`/${createdId}`);
+          navigate(`/${createdId}/edit`);
           return;
         }
       }
       toast.showSuccess('Idea created');
-      navigate(`/${createdId}`);
+      navigate(`/${createdId}/edit`);
     } catch (err) {
-      toast.showError('Create failed: ' + (err as Error).message);
+      // ApiError carries the handler's 400 message; show it inline next to the form.
+      setError((err as Error).message);
+    } finally {
+      setSaving(false);
     }
   }
 
   return (
-    <div className="mx-auto max-w-3xl px-4 py-6">
+    <div className="mx-auto max-w-xl px-4 py-6">
       <Button
         variant="light"
         size="sm"
@@ -122,124 +73,61 @@ export default function FormPage() {
       >
         Ideas
       </Button>
-      <h1 className="mb-6 text-2xl font-semibold text-foreground">New Idea</h1>
+      <h1 className="mb-1 text-2xl font-semibold text-foreground">New Idea</h1>
+      <p className="mb-6 text-small text-default-500">
+        Start with a name and a season. You will fill in the plan on the next page.
+      </p>
 
-      <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-6">
+      <form onSubmit={onSubmit} className="flex flex-col gap-6" noValidate>
         <Card>
-          <CardHeader className="font-semibold">Details</CardHeader>
-          <CardBody className="gap-4">
+          <CardBody className="gap-5">
             <Input
               isRequired
               label="Title"
               maxLength={150}
-              {...register('title', { required: 'Title is required.', maxLength: 150 })}
-              isInvalid={!!errors.title}
-              errorMessage={errors.title?.message}
+              value={title}
+              onValueChange={setTitle}
+              isInvalid={attempted && titleMissing}
+              errorMessage={attempted && titleMissing ? 'Title is required.' : undefined}
+              classNames={{ input: 'text-base' }}
             />
-            <div className="flex gap-4">
-              <Controller
-                control={control}
-                name="season"
-                rules={{ required: 'Season is required.' }}
-                render={({ field }) => (
-                  <Select
-                    isRequired
-                    label="Season"
-                    selectedKeys={field.value ? [field.value] : []}
-                    onChange={(e) => field.onChange(e.target.value)}
-                    isInvalid={!!errors.season}
-                    errorMessage={errors.season?.message}
-                  >
-                    {SEASONS.map((s) => (
-                      <SelectItem key={s}>{s}</SelectItem>
-                    ))}
-                  </Select>
-                )}
-              />
-              <Controller
-                control={control}
-                name="status"
-                render={({ field }) => (
-                  <Select
-                    label="Status"
-                    selectedKeys={field.value ? [field.value] : []}
-                    onChange={(e) => e.target.value && field.onChange(e.target.value)}
-                    disallowEmptySelection
-                  >
-                    {USER_STATUSES.map((s) => (
-                      <SelectItem key={s}>{s}</SelectItem>
-                    ))}
-                  </Select>
-                )}
-              />
-            </div>
-            <Textarea label="Description" minRows={3} {...register('description')} />
-            <Input
-              label="Reference Link"
-              type="url"
-              placeholder="https://…"
-              {...register('link')}
-            />
-            <Input
-              label="Tags"
-              placeholder="tag1, tag2, tag3"
-              description="Comma-separated list of tags."
-              {...register('tags')}
-            />
-            <div className="flex gap-4">
-              <Input
-                label="Estimated Cost ($)"
-                type="number"
-                min="0"
-                step="0.01"
-                placeholder="0.00"
-                {...register('estimated_cost')}
-              />
-              <Input
-                label="Units Planned"
-                type="number"
-                min="0"
-                step="1"
-                placeholder="e.g. 6"
-                description="How many units you plan to build (e.g. 4 zombie hands). Defaults the Build Complete count."
-                {...register('remaining_units')}
-              />
-            </div>
-          </CardBody>
-        </Card>
 
-        <Card>
-          <CardHeader className="font-semibold">Notes</CardHeader>
-          <CardBody>
-            <Textarea
-              minRows={4}
-              placeholder="Internal notes, build details, materials…"
-              {...register('notes')}
-            />
-          </CardBody>
-        </Card>
+            <fieldset className="flex flex-col gap-2">
+              <legend className="mb-1 text-small font-medium text-foreground">Season</legend>
+              <div role="radiogroup" aria-label="Season" className="grid grid-cols-2 gap-3">
+                {CREATE_SEASONS.map((s) => {
+                  const on = season === s;
+                  return (
+                    <button
+                      key={s}
+                      type="button"
+                      role="radio"
+                      aria-checked={on}
+                      onClick={() => setSeason(s)}
+                      className={`rounded-large border-2 px-4 py-4 text-medium font-medium transition-colors ${
+                        on
+                          ? 'border-primary bg-primary/10 text-foreground'
+                          : 'border-default-200 bg-content1 text-default-600 hover:border-default-400'
+                      }`}
+                    >
+                      {s}
+                    </button>
+                  );
+                })}
+              </div>
+              {attempted && seasonMissing && <p className="text-tiny text-danger">Choose a season.</p>}
+            </fieldset>
 
-        <Card>
-          <CardHeader className="font-semibold">Build</CardHeader>
-          <CardBody className="gap-4">
-            <div className="flex gap-4">
-              <Input label="Build Start Date" type="date" {...register('build_start')} />
-              <Input label="Build Complete Date" type="date" {...register('build_complete')} />
+            <div className="flex flex-col gap-2">
+              <span className="text-small font-medium text-foreground">Photo (optional)</span>
+              <ImagePicker files={files} setFiles={setFiles} />
             </div>
-            <Input
-              label="Item ID"
-              placeholder="e.g. ITEM-hal-20261001-abc1"
-              description="Link to the items record once the build is complete."
-              {...register('item_id')}
-            />
-          </CardBody>
-        </Card>
 
-        <Card>
-          <CardHeader className="font-semibold">Images</CardHeader>
-          <CardBody className="gap-4">
-            <ImagePicker files={files} setFiles={setFiles} />
-            <p className="text-tiny text-default-400">Images will be uploaded after the idea is saved.</p>
+            {error && (
+              <p role="alert" className="text-small text-danger">
+                {error}
+              </p>
+            )}
           </CardBody>
         </Card>
 
@@ -247,7 +135,7 @@ export default function FormPage() {
           <Button variant="flat" onPress={() => navigate('/list')}>
             Cancel
           </Button>
-          <Button color="primary" type="submit" isLoading={isSubmitting}>
+          <Button color="primary" type="submit" isLoading={saving} isDisabled={!canCreate}>
             Create Idea
           </Button>
         </div>
