@@ -49,12 +49,12 @@ export function useDescriptionCheck({ idea, dirty = false, onSaveFirst, onChange
     if (!dirty) setHeld(false);
   }, [dirty]);
   const alive = useRef(true);
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    alive.current = true; // StrictMode mounts, unmounts and re-mounts in dev: the flag must be re-armed
+    return () => {
       alive.current = false;
-    },
-    [],
-  );
+    };
+  }, []);
   const set = <T,>(fn: (v: T) => void, v: T) => {
     if (alive.current) fn(v);
   };
