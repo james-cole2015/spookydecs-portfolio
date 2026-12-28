@@ -20,7 +20,7 @@ export function ReadinessBar({
         color={ready ? 'success' : 'primary'}
         className="flex-1"
       />
-      <span className="whitespace-nowrap text-tiny text-default-500">{label}</span>
+      <span className="whitespace-nowrap text-small text-default-500">{label}</span>
     </div>
   );
 }

@@ -13,10 +13,11 @@ import {
   Archive,
   ShoppingCart,
   Image as ImageIcon,
+  Route as RouteIcon,
 } from 'lucide-react';
 import { HeroBanner, ActionRow, ErrorState, LoadingState, type StatItem } from '@spookydecs/ui';
 import { listIdeasV2 } from '../api/ideasApi';
-import { pendingCount, seasonState, type Idea } from '../config/lifecycle';
+import { pendingCount, readyToBuild, seasonState, type Idea } from '../config/lifecycle';
 
 /** One constant to flip when the acquisitions sub lands (#773, UI-6). */
 export const ACQUISITIONS_HREF = '/acquisitions';
@@ -32,7 +33,7 @@ export interface LandingCounts {
   review: number;
 }
 
-/** Derive landing counts from the list (UC8). Derived flags are read, never recomputed. */
+/** Derive landing counts from the list (UC8). Derived flags are read, never recomputed. "Plan-ready" / "Needs a plan" use `readyToBuild` (plan_ready and the server's steps gate). */
 export function deriveCounts(ideas: Idea[]): LandingCounts {
   const planning = ideas.filter((i) => i.status === 'Planning');
   const building = ideas.filter((i) => i.status === 'Building');
@@ -40,8 +41,8 @@ export function deriveCounts(ideas: Idea[]): LandingCounts {
     ideas: ideas.filter((i) => i.status === 'Idea').length,
     planning: planning.length,
     building: building.length,
-    planReady: planning.filter((i) => i.plan_ready).length,
-    needsPlan: planning.filter((i) => !i.plan_ready).length,
+    planReady: planning.filter((i) => readyToBuild(i)).length,
+    needsPlan: planning.filter((i) => !readyToBuild(i)).length,
     readyToComplete: building.filter((i) => i.ready_to_complete).length,
     igorWaiting: ideas.filter((i) => pendingCount(i) > 0).length,
     review: ideas.filter((i) => i.review_reason != null).length,
@@ -161,6 +162,12 @@ export default function LandingPage() {
           description="Stale ideas, carry-overs and passed target years."
           onPress={() => navigate('/review')}
           trailing={countChip(counts.review, 'warning')}
+        />
+        <ActionRow
+          Icon={RouteIcon}
+          title="How stages work"
+          description="What each stage needs before the next one opens."
+          onPress={() => navigate('/workflow')}
         />
         <ActionRow
           Icon={ShoppingCart}

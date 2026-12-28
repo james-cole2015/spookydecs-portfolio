@@ -34,7 +34,8 @@ describe('applyListFilters', () => {
   const ideas = [
     mk({ id: 'a', status: 'Idea' }),
     mk({ id: 'b', status: 'Planning', plan_ready: false }),
-    mk({ id: 'c', status: 'Planning', plan_ready: true }),
+    mk({ id: 'c', status: 'Planning', plan_ready: true, steps_gate_ok: true }),
+    mk({ id: 'h', status: 'Planning', plan_ready: true, steps_gate_ok: false }),
     mk({ id: 'd', status: 'Building', ready_to_complete: true, proposal_counts: { pending: 2, outdated: 0, flagged: 0 } }),
     mk({ id: 'e', status: 'Built' }),
     mk({ id: 'f', status: 'Passed' }),
@@ -42,16 +43,17 @@ describe('applyListFilters', () => {
   ];
   const ids = (p: string) => applyListFilters(ideas, parse(p)).rows.map((i) => i.id).sort();
   it('active excludes Built/Passed and stale', () => {
-    expect(ids('')).toEqual(['a', 'b', 'c', 'd']);
+    expect(ids('')).toEqual(['a', 'b', 'c', 'd', 'h']);
   });
   it('stale toggle reveals and counts', () => {
-    expect(ids('stale=show')).toEqual(['a', 'b', 'c', 'd', 'g']);
+    expect(ids('stale=show')).toEqual(['a', 'b', 'c', 'd', 'g', 'h']);
     expect(applyListFilters(ideas, parse('')).staleHidden).toBe(1);
   });
   it('tabs and flags', () => {
     expect(ids('status=Built')).toEqual(['e']);
     expect(ids('status=Passed')).toEqual(['f']);
-    expect(ids('status=Planning&plan=needs')).toEqual(['b']);
+    // plan=needs means Planning and not readyToBuild (plan_ready AND steps_gate_ok), so a plan-ready idea with no check still needs work.
+    expect(ids('status=Planning&plan=needs')).toEqual(['b', 'h']);
     expect(ids('status=Building&ready=1')).toEqual(['d']);
     expect(ids('drafts=1')).toEqual(['d']);
     expect(ids('status=Workbench')).toEqual(['d']);
@@ -79,8 +81,14 @@ describe('sort and labels', () => {
 });
 
 describe('rowProgress', () => {
-  it('Planning uses plan_gaps; Building uses steps; Built none', () => {
-    expect(rowProgress(mk({ status: 'Planning', plan_gaps: [{ code: 'NO_STEPS' }, { code: 'TARGET_YEAR_MISSING' }] }))?.label).toBe('1/6');
+  it('Planning is N/7 from plan_gaps + steps_gate_ok; Idea is N/2; Building uses steps; Built none', () => {
+    expect(rowProgress(mk({ status: 'Planning', plan_gaps: [{ code: 'STEPS_MIN', count: 0, min: 3 }, { code: 'TARGET_YEAR_MISSING' }] }))?.label).toBe('1/7');
+    const full = rowProgress(mk({ status: 'Planning', plan_ready: true, steps_gate_ok: true, plan_gaps: [], build_instructions: [{}, {}, {}] }));
+    expect(full).toMatchObject({ label: '7/7', ready: true });
+    // plan-ready but never checked: 6/7, not ready (success colour only for readyToBuild)
+    expect(rowProgress(mk({ status: 'Planning', plan_ready: true, steps_gate_ok: false, plan_gaps: [], build_instructions: [{}, {}, {}] }))).toMatchObject({ label: '6/7', ready: false });
+    expect(rowProgress(mk({ status: 'Idea', target_year: 2027 }))).toMatchObject({ label: '1/2', ready: false });
+    expect(rowProgress(mk({ status: 'Idea', target_year: 2027, description_robust: true }))).toMatchObject({ label: '2/2', ready: true });
     const b = rowProgress(mk({ status: 'Building', build_instructions: [{ status: 'done' }, { status: 'pending' }] }));
     expect(b).toMatchObject({ label: '1/2 steps', fraction: 0.5 });
     expect(rowProgress(mk({ status: 'Built' }))).toBeNull();

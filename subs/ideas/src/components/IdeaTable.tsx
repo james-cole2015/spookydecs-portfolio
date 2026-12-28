@@ -12,6 +12,7 @@ export function IdeaTable({ ideas, onOpen }: { ideas: Idea[]; onOpen: (id: strin
       aria-label="Ideas"
       removeWrapper
       className="rounded-large border border-divider bg-content1 p-1"
+      classNames={{ td: 'py-3' }}
       onRowAction={(key) => onOpen(String(key))}
     >
       <TableHeader>
@@ -32,7 +33,7 @@ export function IdeaTable({ ideas, onOpen }: { ideas: Idea[]; onOpen: (id: strin
               <TableCell>
                 <div className="flex flex-col gap-0.5">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-semibold text-foreground">{idea.title}</span>
+                    <span className="text-medium font-semibold text-foreground">{idea.title}</span>
                     {drafts > 0 && (
                       <Tooltip content={`${drafts} Igor draft${drafts === 1 ? '' : 's'} waiting`}>
                         <span
@@ -53,7 +54,7 @@ export function IdeaTable({ ideas, onOpen }: { ideas: Idea[]; onOpen: (id: strin
                       </Chip>
                     )}
                   </div>
-                  <span className="font-mono text-tiny text-default-500">{idea.id}</span>
+                  <span className="font-mono text-small text-default-500">{idea.id}</span>
                 </div>
               </TableCell>
               <TableCell>
