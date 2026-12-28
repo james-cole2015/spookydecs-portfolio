@@ -23,6 +23,8 @@ test('ideas list: tabs, URL round-trip, table vs cards, stale toggle', async ({ 
     await page.getByPlaceholder(/Search title/).fill(title);
     await expect(page).toHaveURL(/search=/);
     await expect(page.getByText(title).first()).toBeVisible();
+    // #943: an Idea-stage row shows the two-criteria meter (target year + robust description), not N/6.
+    await expect(page.getByTestId('idea-row').filter({ hasText: title })).toContainText('0/2');
   });
 
   await test.step('tabs write status to the URL; Active drops it', async () => {

@@ -53,11 +53,15 @@ const putIdea = (api: any, idea: any, patch: Record<string, unknown>) =>
 const LONG_DESC =
   'A six foot tall foam tombstone with a carved weathered face, standing near the front walk, painted charcoal grey with moss green accents and a faint glow at night.';
 
-/** Idea -> Planning -> Building through the API (plan-ready fields + in-season `_test_today`). Needs a free bench slot. */
+/** Idea -> Planning -> override -> Building through the API (>= 3 steps with est/location, in-season `_test_today`). Needs a free bench slot. */
 async function seedBuildingIdea(
   api: any,
   label: string,
-  steps: Array<{ title: string; status: string }> = [{ title: 'Cut foam', status: 'pending' }],
+  steps: Array<{ title: string; status: string }> = [
+    { title: 'Cut foam', status: 'pending' },
+    { title: 'Prime', status: 'pending' },
+    { title: 'Paint', status: 'pending' },
+  ],
 ) {
   const idea = await createIdea(api, label, {
     description: LONG_DESC,
@@ -68,6 +72,10 @@ async function seedBuildingIdea(
   });
   const toPlanning = await putIdea(api, idea, { status: 'Planning', target_year: YEAR, _test_today: TEST_TODAY });
   expect(toPlanning.status, JSON.stringify(toPlanning.body).slice(0, 300)).toBeLessThan(300);
+  // The steps gate (#941/#942): the override is stamped by its own PUT, after the final steps, and bound to their hash.
+  const attested = await putIdea(api, idea, { steps_attested: true, _test_today: TEST_TODAY });
+  expect(attested.status, JSON.stringify(attested.body).slice(0, 300)).toBeLessThan(300);
+  expect((await getIdea(api, idea.id)).steps_gate_state, 'override is current').toBe('ok_override');
   const toBuilding = await putIdea(api, idea, { status: 'Building', _test_today: TEST_TODAY });
   expect(toBuilding.status, `Building move -> ${JSON.stringify(toBuilding.body).slice(0, 300)} (is dev over the bench cap?)`).toBeLessThan(300);
   return idea;

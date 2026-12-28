@@ -33,7 +33,7 @@ test('ideas views: landing, list, review and acquisitions load; landing rows dee
     for (const u of urls) expect(u).toContain('schema=2');
   });
 
-  await test.step('landing: five stats, nine rows, Inspirations disabled', async () => {
+  await test.step('landing: five stats, ten rows, Inspirations disabled', async () => {
     await page.goto('/');
     await page.waitForLoadState('networkidle');
     for (const label of ['Ideas', 'Planning', 'Building', 'Plan-ready', 'Igor waiting']) {
@@ -51,6 +51,7 @@ test('ideas views: landing, list, review and acquisitions load; landing rows dee
       [/Igor drafts waiting/, /\/list\?drafts=1/],
       [/Review stale ideas/, /\/review$/],
       [/Active Builds/, /\/list\?status=Building/],
+      [/How stages work/, /\/workflow$/],
     ];
     for (const [name, url] of rows) {
       await page.goto('/');
