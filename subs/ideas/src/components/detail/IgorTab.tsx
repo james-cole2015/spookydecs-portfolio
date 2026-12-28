@@ -3,6 +3,7 @@
 import { Card, CardBody, CardHeader } from '@heroui/react';
 import type { Idea } from '../../config/lifecycle';
 import type { AgentEnrichment } from '../../config/ideasConfig';
+import { isStaleSaved } from '../../lib/descriptionEval';
 import { EnrichmentPanel } from '../EnrichmentPanel';
 
 export function IgorTab({ idea }: { idea: Idea }) {
@@ -37,6 +38,7 @@ export function IgorTab({ idea }: { idea: Idea }) {
         readOnly={readOnly}
         descriptionRobust={idea.description_robust}
         descriptionUnmet={idea.description_unmet}
+        descriptionStale={isStaleSaved(idea)}
       />
     </div>
   );

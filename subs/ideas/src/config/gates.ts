@@ -13,6 +13,7 @@ import {
   type Idea,
   type PlanGap,
 } from './lifecycle';
+import { isStaleSaved } from '../lib/descriptionEval';
 
 export type GateKey = 'Idea->Planning' | 'Planning->Building' | 'Building->Built' | 'Building->Planning' | 'any->Passed';
 type RequirementStage = 'Idea->Planning' | 'Planning->Building';
@@ -243,18 +244,20 @@ const targetYear: GateRequirement = {
 const description: GateRequirement = {
   id: 'description',
   label: 'Description is detailed enough',
-  detail: 'Say what it is, how big, where it goes, how it looks, and write at least a few sentences.',
+  detail: 'Say what it is, how big, where it goes and how it looks, in at least 120 characters. Press Evaluate on the edit page and Igor checks it. If you change the description later, evaluate again or confirm the checklist.',
   codes: ['DESCRIPTION_NOT_ROBUST'],
   counts: 1,
-  where: 'Edit page, Description',
+  where: 'Edit page, Description (Evaluate)',
   stage: 'Idea->Planning',
   evaluate: (idea) => {
     const met = idea.description_robust === true;
+    // While the check is out of date the server lists all four prompts unmet; say "out of date" instead (#945).
+    const todo = isStaleSaved(idea) ? 'Out of date: you changed the description after the last check' : descriptionTodo(idea.description_unmet);
     return {
       met,
-      todo: met ? undefined : descriptionTodo(idea.description_unmet),
+      todo: met ? undefined : todo,
       href: met ? undefined : editHref(idea, 'description'),
-      hrefLabel: 'Edit',
+      hrefLabel: 'Edit and evaluate',
     };
   },
 };

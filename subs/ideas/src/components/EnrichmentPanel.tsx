@@ -22,6 +22,7 @@ import { Wand2, RefreshCw } from 'lucide-react';
 import { PhotoLightbox, useResumablePoll, useToast, type LightboxPhoto } from '@spookydecs/ui';
 import { ApiError, getIdea, startEnrichment } from '../api/ideasApi';
 import { REASON_COPY } from '../config/lifecycle';
+import { HELD_REASON } from '../lib/descriptionEval';
 import type { AgentEnrichment, EnrichmentLink, EnrichmentStep } from '../config/ideasConfig';
 
 const POLL_FAST_INTERVAL_MS = 4000;
@@ -245,6 +246,7 @@ export function EnrichmentPanel({
   readOnly = false,
   descriptionRobust,
   descriptionUnmet,
+  descriptionStale = false,
 }: {
   ideaId: string;
   initial?: AgentEnrichment;
@@ -252,6 +254,8 @@ export function EnrichmentPanel({
   descriptionRobust?: boolean;
   /** Unmet description criteria (`what|size|where|look|length`) shown while the gate is closed. */
   descriptionUnmet?: string[];
+  /** The checklist is out of date (DR11): the gate is closed for that reason, not four missing prompts. */
+  descriptionStale?: boolean;
   /** Suppress the "Ask Igor" / "Re-fetch" trigger buttons (matrix: agent_enrichment readonly). */
   readOnly?: boolean;
 }) {
@@ -260,7 +264,7 @@ export function EnrichmentPanel({
   const [starting, setStarting] = useState(false);
   const [refusal, setRefusal] = useState<string[]>([]);
   const gateClosed = descriptionRobust === false;
-  const gateLines = [REASON_COPY.DESCRIPTION_NOT_ROBUST, ...unmetLines(descriptionUnmet)];
+  const gateLines = descriptionStale ? [HELD_REASON] : [REASON_COPY.DESCRIPTION_NOT_ROBUST, ...unmetLines(descriptionUnmet)];
 
   const { pastCeiling, checkingNow, startPolling, stopPolling, checkNow } = useResumablePoll({
     fastIntervalMs: POLL_FAST_INTERVAL_MS,

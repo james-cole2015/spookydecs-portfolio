@@ -11,6 +11,7 @@ import { pendingCount, type Idea } from '../config/lifecycle';
 import type { Idea as LegacyIdea } from '../config/ideasConfig';
 import { BuildCompleteWizard } from '../components/BuildCompleteWizard';
 import { Banners } from '../components/detail/Banners';
+import { DescriptionBlock } from '../components/detail/DescriptionBlock';
 import { DetailsTab } from '../components/detail/DetailsTab';
 import { IgorTab } from '../components/detail/IgorTab';
 import { PlanTab } from '../components/detail/PlanTab';
@@ -110,6 +111,7 @@ export default function DetailPage() {
       <SummaryHeader idea={idea} benchCount={benchCount} onChanged={setIdea} onCompleteBuild={openWizard} />
       <StageStepper idea={idea} />
       <Banners idea={idea} onCompleteBuild={openWizard} />
+      <DescriptionBlock idea={idea} onChanged={setIdea} />
       <ReadyChecklist idea={idea} ctx={{ buildingCount: benchCount, maxSlots: BENCH_MAX }} onChanged={setIdea} />
       <StepsCheckPanel idea={idea} onChanged={setIdea} />
 

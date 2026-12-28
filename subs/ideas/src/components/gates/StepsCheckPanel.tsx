@@ -11,6 +11,7 @@ import { STALE_COPY, isStaleWrite } from '../../api/lifecycleApi';
 import { checkSteps, isStepsUnchanged, setStepsAttested, stepsCheckErrorText } from '../../api/stepsCheckApi';
 import { attestationOutOfDate, descriptionTodo, shortDate } from '../../config/gates';
 import { MIN_STEPS_FOR_BUILD, reasonText, type Idea, type StepsCheckReason } from '../../config/lifecycle';
+import { isStaleSaved } from '../../lib/descriptionEval';
 
 export const STEPS_CHECK_PANEL_ID = 'steps-check-panel';
 
@@ -173,11 +174,14 @@ export function StepsCheckPanel({ idea, onChanged }: { idea: Idea; onChanged: (n
             )}
             {!tooThin && notRobust && (
               <p className="text-default-600" data-testid="steps-check-not-robust">
-                Check is unavailable until the description is robust, because the check reads it too.{' '}
-                {descriptionTodo(idea.description_unmet) ?? 'The description is not detailed enough yet.'}. You can still confirm the steps
-                yourself.{' '}
+                {isStaleSaved(idea)
+                  ? 'Held: the check reads your description, and its check is out of date.'
+                  : `Check is unavailable until the description is robust, because the check reads it too. ${
+                      descriptionTodo(idea.description_unmet) ?? 'The description is not detailed enough yet.'
+                    }.`}{' '}
+                You can still confirm the steps yourself.{' '}
                 <RouterLink to={`/${idea.id}/edit#description`} className="text-primary hover:underline">
-                  Edit description
+                  {isStaleSaved(idea) ? 'Edit and evaluate' : 'Edit description'}
                 </RouterLink>
               </p>
             )}

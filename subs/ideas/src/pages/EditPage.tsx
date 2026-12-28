@@ -276,7 +276,16 @@ export default function EditPage() {
 
       <div className="space-y-4">
         <BasicsCard draft={draft} onChange={patchDraft} recordTargetYear={idea.target_year} error={cardErrors.basics} />
-        <DescriptionCard draft={draft} onChange={patchDraft} idea={idea} refusedUnmet={refusedUnmet} error={cardErrors.description} />
+        <DescriptionCard
+          draft={draft}
+          onChange={patchDraft}
+          idea={idea}
+          refusedUnmet={refusedUnmet}
+          error={cardErrors.description}
+          dirty={dirty}
+          onSaveFirst={onSaveFirst}
+          onChanged={adopt}
+        />
         <StepsEditor
           steps={draft.steps}
           error={cardErrors.steps}
