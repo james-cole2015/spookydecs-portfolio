@@ -129,9 +129,12 @@ test('ideas workflow: IdeaBuild.Complete → item vendor_metadata + finance acqu
 
   await test.step('Built idea renders locked with a link to its item', async () => {
     await page.goto(`/${idea.id}`);
-    await expect(page.getByText(/Build complete — this idea is locked/)).toBeVisible();
-    await expect(page.getByRole('link', { name: /View Item/ }).first()).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Delete', exact: true })).toHaveCount(0);
+    await expect(page.getByTestId('stage-stepper')).toBeVisible();
+    await expect(page.getByTestId('summary-header')).toContainText('Built');
+    // Item link and Delete live on the Details tab; a Built idea with an item is locked (no Delete).
+    await page.getByRole('tab', { name: 'Details' }).click();
+    await expect(page.getByRole('link', { name: itemA.id })).toBeVisible();
+    await expect(page.getByTestId('delete-idea')).toHaveCount(0);
   });
 });
 
@@ -236,7 +239,7 @@ test('workbench: Pass (UC5c) asks for an optional reason, sets Passed and leaves
   const { api } = ideas;
   const idea = await seedBuildingIdea(api, 'Pass');
   await page.goto(`/${idea.id}`);
-  await page.getByRole('button', { name: 'Pass', exact: true }).click();
+  await page.getByRole('button', { name: 'Pass on this', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('textbox').fill('Not worth the foam this year');
   await dialog.getByRole('button', { name: 'Pass', exact: true }).click();
