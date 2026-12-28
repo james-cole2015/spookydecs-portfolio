@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { Routes, Route, Navigate, useParams, useLocation } from 'react-router-dom';
 import { PageContainer, LoadingState, AppHeader } from '@spookydecs/ui';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -12,6 +12,7 @@ const DetailPage = lazy(() => import('./pages/DetailPage'));
 // Stubs owned by #764 until their owners replace them wholesale (#926 edit, #928 review).
 const EditPage = lazy(() => import('./pages/EditPage'));
 const StaleReviewPage = lazy(() => import('./pages/StaleReviewPage'));
+const WorkflowPage = lazy(() => import('./pages/WorkflowPage'));
 // Acquisitions (/acquisitions/*) rides in the ideas sub deployment (#494, W3).
 const AcquisitionsListPage = lazy(() => import('./pages/AcquisitionsListPage'));
 const AcquisitionFormPage = lazy(() => import('./pages/AcquisitionFormPage'));
@@ -25,8 +26,30 @@ function WorkbenchIdRedirect() {
   return <Navigate to={`/${id}`} replace />;
 }
 
+/** SPA navigation does not scroll to `#anchor` (the browser only does it on a full load). Retry while the lazy page mounts. */
+function useHashScroll() {
+  const { pathname, hash } = useLocation();
+  useEffect(() => {
+    if (!hash) return;
+    const id = decodeURIComponent(hash.slice(1));
+    let tries = 0;
+    const timer = window.setInterval(() => {
+      const el = document.getElementById(id);
+      tries += 1;
+      if (el) {
+        el.scrollIntoView({ block: 'start' });
+        window.clearInterval(timer);
+      } else if (tries > 20) {
+        window.clearInterval(timer);
+      }
+    }, 150);
+    return () => window.clearInterval(timer);
+  }, [pathname, hash]);
+}
+
 export default function App() {
   const { pathname } = useLocation();
+  useHashScroll();
   return (
     <>
       <AppHeader pageTitle="Ideas" />
@@ -42,6 +65,7 @@ export default function App() {
             <Route path="/list" element={<ListPage />} />
             <Route path="/create" element={<FormPage />} />
             <Route path="/review" element={<StaleReviewPage />} />
+            <Route path="/workflow" element={<WorkflowPage />} />
             <Route path="/workbench" element={<Navigate to="/list?status=Building" replace />} />
             <Route path="/workbench/:id" element={<WorkbenchIdRedirect />} />
             {/* Acquisitions (#494). Static `acquisitions` segment ranks above `/:id`. */}
