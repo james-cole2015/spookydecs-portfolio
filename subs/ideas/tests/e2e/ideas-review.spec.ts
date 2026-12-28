@@ -45,7 +45,7 @@ test('stale review: keep, pass, carry-to, send back', async ({ page, ideas }) =>
 
   await test.step('seed target-passed Planning idea', async () => {
     ids.passed = await create(api, passed);
-    const r = await put(api, body(ids.passed, passed, { system_write: true, status: 'Planning', target_year: 2024, _test_today: '2024-04-01', build_instructions: steps, materials_none: true, description: LONG_DESC }));
+    const r = await put(api, body(ids.passed, passed, { system_write: true, status: 'Planning', target_year: 2024, _test_today: '2024-04-01', build_instructions: steps, materials_none: true, description: LONG_DESC, description_check: { what: true, size: true, where: true, look: true } }));
     expect(r.status, JSON.stringify(r.body).slice(0, 300)).toBeLessThan(300);
   });
 
