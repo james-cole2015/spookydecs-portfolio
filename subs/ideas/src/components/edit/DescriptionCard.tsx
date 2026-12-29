@@ -1,4 +1,4 @@
-// Description with the 120-char counter, Evaluate / Confirm checklist, Igor's verdict and four tick chips
+// Description with the 120-char counter, Evaluate / Confirm checklist, Igor's verdict and three tick chips
 // (#926; the evaluator and the chips-as-override are #945, UC14). "Robust" is READ from the server's
 // description_robust / description_unmet / description_check_state; the counter is presentation only.
 import { Chip, Textarea } from '@heroui/react';
@@ -17,7 +17,6 @@ export const DESCRIPTION_MIN = MIN_DESCRIPTION_CHARS;
 const PROMPTS: Array<{ key: keyof DescriptionAttest; label: string; hint: string }> = [
   { key: 'what', label: 'What it is', hint: 'What is it?' },
   { key: 'size', label: 'Size', hint: 'How big?' },
-  { key: 'where', label: 'Where it goes', hint: 'Where does it go?' },
   { key: 'look', label: 'How it looks', hint: 'What should it look like?' },
 ];
 
@@ -45,8 +44,8 @@ export default function DescriptionCard({ draft, onChange, idea, refusedUnmet, e
   const hasVerdict = checkable && readDescriptionVerdict(idea) !== null;
   const locked = ctl.busy !== null;
   const len = draft.description.trim().length;
-  // While the checklist is out of date the server lists all four prompts unmet; that is not a to-do list.
-  const unmet = new Set<string>((refusedUnmet ?? (staleSaved ? [] : idea.description_unmet) ?? []) as DescriptionUnmet[]);
+  // While the checklist is out of date the server lists all three prompts unmet; that is not a to-do list.
+  const unmet = new Set<string>(((refusedUnmet ?? (staleSaved ? [] : idea.description_unmet) ?? []) as DescriptionUnmet[]).filter((u) => (u as string) !== 'where'));
   const hasServerState = refusedUnmet !== undefined || idea.description_robust !== undefined || idea.description_unmet !== undefined;
   const setCheck = (k: keyof DescriptionAttest, v: boolean) =>
     onChange({ description_check: { ...draft.description_check, [k]: v } });
@@ -67,7 +66,7 @@ export default function DescriptionCard({ draft, onChange, idea, refusedUnmet, e
       <Textarea
         aria-label="Description"
         minRows={4}
-        placeholder="Describe what you are building: what it is, how big, where it goes, how it looks."
+        placeholder="Describe what you are building: what it is, how big, how it looks."
         value={draft.description}
         onValueChange={(v) => onChange({ description: v })}
         isReadOnly={locked}

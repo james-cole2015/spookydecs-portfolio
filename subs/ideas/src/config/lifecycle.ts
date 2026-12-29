@@ -118,19 +118,20 @@ export interface PlanDraft {
 export interface DescriptionCheck {
   what: boolean;
   size: boolean;
-  where: boolean;
   look: boolean;
+  /** Legacy stored flag (dropped 2026-12-28): old server data may still carry it; never rendered or sent. */
+  where?: boolean;
   /** Server-stamped; the UI never sends it. */
   attested_at?: string;
 }
 
-export type DescriptionUnmet = 'what' | 'size' | 'where' | 'look' | 'length';
+export type DescriptionUnmet = 'what' | 'size' | 'look' | 'length';
 
 /** Server minimum description length (`description_check.MIN_DESCRIPTION_CHARS`). Presentation only; the server count wins. */
 export const MIN_DESCRIPTION_CHARS = 120;
 
 // Description evaluator (ideas-drafting DR11, #944). Types mirror the server; the UI never hashes.
-export type DescriptionPromptKey = 'what' | 'size' | 'where' | 'look';
+export type DescriptionPromptKey = 'what' | 'size' | 'look';
 
 export interface DescriptionPromptVerdict {
   met: boolean;

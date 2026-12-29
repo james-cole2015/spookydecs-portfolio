@@ -11,12 +11,11 @@ import {
   type Idea,
 } from '../config/lifecycle';
 
-export const PROMPT_KEYS: DescriptionPromptKey[] = ['what', 'size', 'where', 'look'];
+export const PROMPT_KEYS: DescriptionPromptKey[] = ['what', 'size', 'look'];
 
 export const PROMPT_LABELS: Record<DescriptionPromptKey, string> = {
   what: 'What it is',
   size: 'Size',
-  where: 'Where it goes',
   look: 'How it looks',
 };
 

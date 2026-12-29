@@ -175,14 +175,13 @@ export function shortDate(value: string | undefined | null): string {
 const UNMET_PHRASE: Record<DescriptionUnmet, string> = {
   what: 'what it is',
   size: 'how big',
-  where: 'where it goes',
   look: 'how it looks',
   length: 'a few more sentences',
 };
 
 export function descriptionTodo(unmet: DescriptionUnmet[] | undefined): string | undefined {
   if (!unmet || unmet.length === 0) return undefined;
-  return `Still needed: ${unmet.map((u) => UNMET_PHRASE[u] ?? u).join(', ')}`;
+  return `Still needed: ${unmet.filter((u) => (u as string) !== 'where').map((u) => UNMET_PHRASE[u] ?? u).join(', ')}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -244,14 +243,14 @@ const targetYear: GateRequirement = {
 const description: GateRequirement = {
   id: 'description',
   label: 'Description is detailed enough',
-  detail: 'Say what it is, how big, where it goes and how it looks, in at least 120 characters. Press Evaluate on the edit page and Igor checks it. If you change the description later, evaluate again or confirm the checklist.',
+  detail: 'Say what it is, how big and how it looks, in at least 120 characters. Press Evaluate on the edit page and Igor checks it. If you change the description later, evaluate again or confirm the checklist.',
   codes: ['DESCRIPTION_NOT_ROBUST'],
   counts: 1,
   where: 'Edit page, Description (Evaluate)',
   stage: 'Idea->Planning',
   evaluate: (idea) => {
     const met = idea.description_robust === true;
-    // While the check is out of date the server lists all four prompts unmet; say "out of date" instead (#945).
+    // While the check is out of date the server lists all three prompts unmet; say "out of date" instead (#945).
     const todo = isStaleSaved(idea) ? 'Out of date: you changed the description after the last check' : descriptionTodo(idea.description_unmet);
     return {
       met,

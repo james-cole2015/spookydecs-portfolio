@@ -19,8 +19,8 @@ import {
 } from '../../src/lib/descriptionEval';
 
 const mk = (o: Partial<Idea>): Idea => ({ id: 'x', title: 't', season: 'Halloween', status: 'Planning', ...o }) as Idea;
-const ALL = { what: true, size: true, where: true, look: true };
-const NONE = { what: false, size: false, where: false, look: false };
+const ALL = { what: true, size: true, look: true };
+const NONE = { what: false, size: false, look: false };
 
 describe('Evaluate gate (UC14)', () => {
   it('MIN_DESCRIPTION_CHARS mirrors the server floor', () => expect(MIN_DESCRIPTION_CHARS).toBe(120));
@@ -97,6 +97,7 @@ describe('readDescriptionVerdict adapter', () => {
   };
   it('reads a full verdict', () => {
     const v = readDescriptionVerdict({ description_eval: full as never, description_eval_current: true });
+    expect(v?.prompts).not.toHaveProperty('where'); // a stored where verdict from old data is ignored
     expect(v?.prompts.size).toEqual({ met: false, reason: 'no size' });
     expect(v?.current).toBe(true);
     expect(v?.evaluatedAt).toBe('2026-12-28T10:00:00Z');
@@ -197,7 +198,7 @@ describe('checklist description row (945#7, display only)', () => {
       status: 'Idea',
       target_year: 2027,
       description_robust: false,
-      description_unmet: ['what', 'size', 'where', 'look'],
+      description_unmet: ['what', 'size', 'look'],
       description_check_state: 'stale',
     });
     const row = checklistFor(idea).find((i) => i.id === 'description')!;

@@ -87,7 +87,7 @@ export async function seedPlanReadyIdea(
   const steps = opts.steps ?? seedSteps(3);
   const idea = await createIdeaV2(api, label, {
     description: LONG_DESC,
-    description_check: { what: true, size: true, where: true, look: true },
+    description_check: { what: true, size: true, look: true },
     target_year: YEAR,
     materials_none: true,
     build_instructions: steps,

@@ -65,7 +65,7 @@ async function seedBuildingIdea(
 ) {
   const idea = await createIdea(api, label, {
     description: LONG_DESC,
-    description_check: { what: true, size: true, where: true, look: true },
+    description_check: { what: true, size: true, look: true },
     target_year: YEAR,
     materials_none: true,
     build_instructions: steps.map((s) => ({ ...s, est_min: 30, location: 'indoor' })),

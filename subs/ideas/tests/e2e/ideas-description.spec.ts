@@ -13,15 +13,14 @@ test.use({ storageState: STORAGE_STATE_PATH });
 // exercised once, by hand, on dev after #944's Wave 5b deploys.
 
 type State = Record<string, unknown>;
-const ALL = { what: true, size: true, where: true, look: true };
+const ALL = { what: true, size: true, look: true };
 const REASONS = {
   what: 'It is an animated reaper that rises from a coffin.',
   size: 'Eight feet tall with a 3 x 7 ft footprint.',
-  where: 'Front porch, left of the door.',
   look: 'Weathered black robe and chipped bone-white paint.',
 };
-const MISSING = { size: 'No size is given. Say how tall or wide it is.', where: 'Does not say where it goes.' };
-const KEYS = ['what', 'size', 'where', 'look'] as const;
+const MISSING = { size: 'No size is given. Say how tall or wide it is.' };
+const KEYS = ['what', 'size', 'look'] as const;
 
 /** The server-derived fields for a verdict just produced by the evaluator (DR11 wire contract). */
 function evaluated(met: Partial<Record<(typeof KEYS)[number], boolean>>, at = '2026-12-28T10:00:00Z'): State {
@@ -49,7 +48,7 @@ const staleState = (s: State): State => ({
   description_check_current: false,
   description_eval_current: false,
   description_robust: false,
-  description_unmet: ['what', 'size', 'where', 'look'],
+  description_unmet: ['what', 'size', 'look'],
 });
 
 /**
@@ -193,7 +192,7 @@ test('edit: a dirty page saves first (PUT, then the mocked description-check), a
   await page.route(checkUrl(idea), async (route) => {
     order.push('POST description-check');
     expect(route.request().postDataJSON()).toEqual({});
-    S = evaluated({ what: true, size: false, where: false, look: true });
+    S = evaluated({ what: true, size: false, look: true });
     await route.fulfill(ok({ ...S, model_id: 'us.anthropic.claude-haiku-4-5' }));
   });
 
@@ -223,14 +222,14 @@ test('edit: a dirty page saves first (PUT, then the mocked description-check), a
   await test.step('evaluate again with everything met: Robust chip and Draft steps with Igor enable without a reload', async () => {
     await page.route(checkUrl(idea), async (route) => {
       order.push('POST description-check');
-      S = evaluated({ what: true, size: true, where: true, look: true });
+      S = evaluated({ what: true, size: true, look: true });
       await route.fulfill(ok({ ...S }));
     });
     await page.getByTestId('evaluate-description').click();
     await expect(page.locator('#description').getByText('Robust', { exact: true })).toBeVisible();
     await expect(page.getByTestId('igor-draft')).toBeEnabled();
     for (const k of KEYS) await expect(page.getByTestId(`attest-${k}`)).toHaveAttribute('aria-checked', 'true');
-    await expect(page.getByTestId('description-verdict').locator('[data-state="met"]')).toHaveCount(4);
+    await expect(page.getByTestId('description-verdict').locator('[data-state="met"]')).toHaveCount(3);
     expect(order.filter((o) => o === 'PUT'), 'a clean page does not save again').toHaveLength(1);
   });
 
@@ -260,7 +259,7 @@ test('edit: a failed save-first aborts with a message and makes no description-c
 test('edit: ticks are the override: confirmed / unticked by you are derived against the verdict and saved by the normal PUT', async ({ page, ideas }) => {
   const { api } = ideas;
   const idea = await createIdeaV2(api, 'DescOverride', { description: LONG_DESC });
-  let S: State = evaluated({ what: true, size: false, where: false, look: true });
+  let S: State = evaluated({ what: true, size: false, look: true });
   const puts: Array<Record<string, any>> = [];
   await patchIdea(page, api, idea, () => S, (body) => {
     puts.push(body);
@@ -285,14 +284,14 @@ test('edit: ticks are the override: confirmed / unticked by you are derived agai
   await expect(page.getByTestId('verdict-tag-size')).toContainText('Confirmed by you (the check said this is not covered)');
   await expect(page.getByTestId('verdict-what')).toHaveAttribute('data-state', 'unticked_by_you');
   await expect(page.getByTestId('verdict-tag-what')).toContainText('Unticked by you (the check said this is covered)');
-  await expect(page.getByTestId('verdict-where')).toHaveAttribute('data-state', 'unmet');
+  await expect(page.getByTestId('verdict-where'), 'where is no longer a prompt').toHaveCount(0);
   await expect(page.getByTestId('verdict-look')).toHaveAttribute('data-state', 'met');
   await shot(page, 'verdict-override');
 
   await page.getByTestId('edit-save').click();
   await expect(page.getByTestId('dirty-state')).toHaveText('All changes saved');
   expect(puts).toHaveLength(1);
-  expect(puts[0].description_check).toEqual({ what: false, size: true, where: false, look: true });
+  expect(puts[0].description_check).toEqual({ what: false, size: true, look: true });
   expect(puts[0].description_check).not.toHaveProperty('attested_at');
   await expect(page.getByTestId('verdict-overridden')).toHaveText('You changed the verdict');
   await expect(page.getByTestId('verdict-source')).toContainText('Set by you');

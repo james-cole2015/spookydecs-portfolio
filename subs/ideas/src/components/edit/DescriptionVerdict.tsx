@@ -1,5 +1,5 @@
-// Igor's per-prompt verdict (UC14, #945): what, size, where, look, each Met / Not met with Igor's reason, set
-// against the four ticks (the override). A stale verdict stays visible but muted and labelled "(old check)".
+// Igor's per-prompt verdict (UC14, #945): what, size, look, each Met / Not met with Igor's reason, set
+// against the three ticks (the override). A stale verdict stays visible but muted and labelled "(old check)".
 import { Card, CardBody, CardHeader, Chip } from '@heroui/react';
 import { AlertTriangle, Check, Circle } from 'lucide-react';
 import { readDescriptionVerdict } from '../../api/descriptionCheckApi';
