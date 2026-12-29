@@ -10,47 +10,6 @@ export const SEASON_CODES: Record<string, string> = {
   Shared: 'shr',
 };
 
-export const STATUSES = ['Considering', 'Planning', 'Workbench', 'Built', 'Abandoned'] as const;
-export type Status = (typeof STATUSES)[number];
-
-// Statuses available to users in forms — Workbench is set via "Move to Workbench" action.
-export const USER_STATUSES: Status[] = ['Considering', 'Planning', 'Built', 'Abandoned'];
-
-// Terminal statuses receive muted card treatment (Workbench is active, not terminal).
-export const TERMINAL_STATUSES = new Set<Status>(['Built', 'Abandoned']);
-
-// Statuses hidden from the season list view.
-export const HIDDEN_FROM_LIST = new Set<string>(['Workbench', 'Built', 'Abandoned']);
-
-// Maps a status to a HeroUI Chip color.
-export const STATUS_CHIP_COLOR: Record<string, 'default' | 'primary' | 'secondary' | 'success' | 'warning' | 'danger'> = {
-  Considering: 'default',
-  Planning: 'primary',
-  Workbench: 'warning',
-  Built: 'success',
-  Abandoned: 'danger',
-};
-
-export const SORT_OPTIONS = [
-  { value: 'newest', label: 'Newest First' },
-  { value: 'oldest', label: 'Oldest First' },
-  { value: 'az', label: 'A – Z' },
-] as const;
-export type SortValue = (typeof SORT_OPTIONS)[number]['value'];
-
-// List-view filters for the shared @spookydecs/ui FilterBar (#429). First option
-// per key is its "all/default" sentinel (status → 'all', sort → 'newest').
-import type { FilterOption } from '@spookydecs/ui';
-
-export const FILTER_SELECT_KEYS = ['status', 'sort'];
-
-export const FILTER_LABELS: Record<string, string> = { status: 'Status', sort: 'Sort' };
-
-export const FILTER_OPTIONS: Record<string, FilterOption[]> = {
-  status: [{ value: 'all', label: 'All Statuses' }, ...STATUSES.map((s) => ({ value: s, label: s }))],
-  sort: SORT_OPTIONS.map((o) => ({ value: o.value, label: o.label })),
-};
-
 export const ITEMS_BASE_URL = 'https://items.spookydecs.com';
 
 // Cost-log modal option lists (ported from idea-detail-costs.js).
@@ -72,12 +31,6 @@ export const CLASS_TYPES: Record<string, string[]> = {
   Light: ['Spot Light', 'String Light'],
   Accessory: ['Cord', 'Plug', 'Receptacle'],
 };
-
-export const PIPELINE_STAGES: Status[] = ['Considering', 'Planning', 'Workbench', 'Built'];
-
-// WIP cap on concurrent Workbench (active build) ideas — mirrors MAX_ACTIVE_BUILDS
-// in sd_ideas_handler.py, which is the enforced source of truth.
-export const MAX_ACTIVE_BUILDS = 3;
 
 // Inline season placeholder SVGs (ported from ideas-config.js SEASON_PLACEHOLDERS).
 export const SEASON_PLACEHOLDERS: Record<string, string> = {
@@ -190,35 +143,6 @@ export interface AgentEnrichment {
   error?: string;
 }
 
-export interface Idea {
-  id: string;
-  title: string;
-  season: string;
-  status: Status;
-  description?: string;
-  link?: string;
-  notes?: string;
-  tags?: string[];
-  images?: string[];
-  build_images?: string[];
-  estimated_cost?: number | null;
-  materials?: Array<Material | string>;
-  remaining_units?: number | null;
-  build_sessions?: BuildSession[];
-  build_instructions?: BuildInstructionStep[];
-  prep_start?: string;
-  build_start?: string;
-  build_complete?: string;
-  item_id?: string;
-  related_item_id?: string;
-  built_item_ids?: string[];
-  bucket?: string;
-  agent_enrichment?: AgentEnrichment;
-  createdAt?: string;
-  updatedAt?: string;
-  [key: string]: unknown;
-}
-
 export interface Cost {
   cost_id?: string;
   item_name: string;
@@ -231,31 +155,4 @@ export interface Cost {
   notes?: string;
   receipt_data?: import('../lib/receiptData').ReceiptData;
   related_idea_id?: string;
-}
-
-// Deferral (#683): punting a Workbench build to a later season reuses the
-// existing `bucket` field. Targets are next year's seasons.
-export const DEFER_SEASON_LABELS = ['Off-Season', 'Halloween', 'Christmas'] as const;
-
-export function deferTargets(now: Date = new Date()): string[] {
-  const year = now.getFullYear() + 1;
-  return DEFER_SEASON_LABELS.map((s) => `${year} ${s}`);
-}
-
-// The Planning auto-bucket is "{year} Off-Season" with the year the idea entered
-// Planning (its prep_start year). A later bucket year is a deliberate deferral.
-export function isDeferred(idea: Pick<Idea, 'status' | 'bucket' | 'prep_start'>): boolean {
-  if (idea.status !== 'Planning' || !idea.bucket) return false;
-  const bucketYear = Number.parseInt(idea.bucket, 10);
-  const enteredYear = idea.prep_start ? Number.parseInt(idea.prep_start, 10) : new Date().getFullYear();
-  return Number.isFinite(bucketYear) && bucketYear > enteredYear;
-}
-
-// Build Season (#625) choices for the detail-page editor: this year and next
-// year's seasons, plus the stored value if it falls outside that window so an
-// existing bucket always renders as a selected option.
-export function bucketOptions(current?: string, now: Date = new Date()): string[] {
-  const y = now.getFullYear();
-  const opts = [y, y + 1].flatMap((yr) => DEFER_SEASON_LABELS.map((s) => `${yr} ${s}`));
-  return current && !opts.includes(current) ? [current, ...opts] : opts;
 }

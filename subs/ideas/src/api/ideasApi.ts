@@ -5,8 +5,8 @@
  * (SpookyConfig.get() is cached, and ConfigProvider warms it at boot). The
  * `success/data` response unwrapping and 401→redirect are preserved exactly.
  */
-import type { Idea, Cost } from '../config/ideasConfig';
-import type { Idea as IdeaV2 } from '../config/lifecycle';
+import type { Cost } from '../config/ideasConfig';
+import type { Idea } from '../config/lifecycle';
 import { readUpdatedAt } from '../config/lifecycle';
 
 function auth() {
@@ -176,7 +176,7 @@ export async function reviewBuildInstructions(id: string): Promise<any> {
 
 // POST create new idea
 // Handler returns `data: { id, item }` (the created idea is `item`).
-export async function createIdea(body: Partial<Idea>): Promise<{ id: string; item: IdeaV2; [k: string]: any }> {
+export async function createIdea(body: Partial<Idea>): Promise<{ id: string; item: Idea; [k: string]: any }> {
   const endpoint = await getEndpoint();
   const response = await fetch(endpoint, {
     method: 'POST',
@@ -296,11 +296,11 @@ export async function previewIdeaCascade(id: string): Promise<any> {
 // ---------------------------------------------------------------------------
 
 /** Typed v2 views of the same calls (additive; the legacy signatures above are unchanged). */
-export async function listIdeasV2(): Promise<IdeaV2[]> {
-  return (await listIdeas()) as unknown as IdeaV2[];
+export async function listIdeasV2(): Promise<Idea[]> {
+  return (await listIdeas()) as unknown as Idea[];
 }
-export async function getIdeaV2(id: string): Promise<IdeaV2 | null> {
-  return (await getIdea(id)) as unknown as IdeaV2 | null;
+export async function getIdeaV2(id: string): Promise<Idea | null> {
+  return (await getIdea(id)) as unknown as Idea | null;
 }
 
 export interface Warning {
@@ -315,14 +315,14 @@ export interface Warning {
  */
 export async function updateIdeaFull(
   body: Record<string, unknown> & { id: string },
-): Promise<{ data: IdeaV2; warnings: Warning[] }> {
+): Promise<{ data: Idea; warnings: Warning[] }> {
   const response = await fetch(await getEndpoint(), {
     method: 'PUT',
     headers: auth().buildHeaders(),
     body: JSON.stringify(stripNullTargetYear(body)),
   });
   const { data, warnings } = await parseResponse(response);
-  return { data: (data?.item ?? data) as IdeaV2, warnings };
+  return { data: (data?.item ?? data) as Idea, warnings };
 }
 
 const IDENTITY_KEYS = ['id', 'title', 'season'] as const;
@@ -332,7 +332,7 @@ const IDENTITY_KEYS = ['id', 'title', 'season'] as const;
  * patch can never override identity; `expected_updated_at` only when asked.
  */
 export function buildPutBody(
-  current: Pick<IdeaV2, 'id' | 'title' | 'season'>,
+  current: Pick<Idea, 'id' | 'title' | 'season'>,
   patch: Record<string, unknown>,
   opts?: { expectedUpdatedAt?: string },
 ): Record<string, unknown> & { id: string } {
@@ -347,9 +347,9 @@ export function buildPutBody(
  * carry-over, stage actions). The server's validate_payload 400s without title and season.
  */
 export function putIdea(
-  current: Pick<IdeaV2, 'id' | 'title' | 'season'>,
+  current: Pick<Idea, 'id' | 'title' | 'season'>,
   patch: Record<string, unknown>,
   opts?: { expectedUpdatedAt?: string },
-): Promise<{ data: IdeaV2; warnings: Warning[] }> {
+): Promise<{ data: Idea; warnings: Warning[] }> {
   return updateIdeaFull(buildPutBody(current, patch, opts));
 }

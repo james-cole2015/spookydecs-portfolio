@@ -19,7 +19,8 @@ import {
 } from '@heroui/react';
 import { usePhotoUpload, useToast } from '@spookydecs/ui';
 import { createIdeaCost, updateReceiptImage } from '../api/ideasApi';
-import { COST_TYPES, COST_CATEGORIES, type Idea } from '../config/ideasConfig';
+import { COST_TYPES, COST_CATEGORIES } from '../config/ideasConfig';
+import type { Idea } from '../config/lifecycle';
 import { receiptDataFrom, type ReceiptData } from '../lib/receiptData';
 
 const todayIso = () => new Date().toISOString().slice(0, 10);
