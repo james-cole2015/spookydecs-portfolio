@@ -1,4 +1,4 @@
-import { test, expect, sentinelName, SEASON } from './fixtures';
+import { test, expect, sentinelName, SEASON, YEAR, LONG_DESC as GATE_DESC, seedSteps, getIdeaV2 } from './fixtures';
 import { STORAGE_STATE_PATH } from './global-setup';
 
 test.use({ storageState: STORAGE_STATE_PATH });
@@ -32,7 +32,7 @@ const steps = [{ title: 'Cut the pieces', est_min: 60, location: 'indoor', statu
 // Planning -> Building needs >= 3 steps (the target-passed Planning seed only enters Planning, which needs none).
 const buildSteps = ['Cut the pieces', 'Paint the pieces', 'Mount the gate'].map((title) => ({ title, est_min: 60, location: 'indoor', status: 'pending' }));
 
-test('stale review: keep, pass, carry-to, send back', async ({ page, ideas }) => {
+test('stale review: Keep, Carry to and Pass act on their rows; Send back and Plan it are only shown', async ({ page, ideas }) => {
   const { api } = ideas;
   const stale = sentinelName('Stale');
   const passed = sentinelName('TargetPassed');
@@ -124,4 +124,92 @@ test('stale review: keep, pass, carry-to, send back', async ({ page, ideas }) =>
 test('stale review: empty state copy', async ({ page }) => {
   await page.goto('/review');
   await expect(page.getByRole('heading', { name: 'Review ideas' })).toBeVisible();
+});
+
+// #928 Plan it (stale rows): /:id/edit?plan=1 saves, then attempts Idea -> Planning (UC5.6). ZZTEST-928- seeds,
+// removed in finally. The edit page calls no model route on Save, so nothing is mocked or paid for.
+const zz = (label: string) => `ZZTEST-928-${label} ${Date.now()}`;
+
+async function seedStale(api: any, label: string, extra: Record<string, unknown> = {}) {
+  const title = zz(label);
+  const res = await api('POST', '/ideas?schema=2', { title, season: SEASON, tags: [], ...extra });
+  expect(res.status, JSON.stringify(res.body).slice(0, 300)).toBeLessThan(300);
+  const id = (res.data?.item ?? res.data)?.id as string;
+  expect(id).toBeTruthy();
+  // System writes are not touches, so an old last_touched_at sticks and the server flags it `stale`.
+  const aged = await put(api, body(id, title, { system_write: true, last_touched_at: '2024-01-01T00:00:00Z' }));
+  expect(aged.status, JSON.stringify(aged.body).slice(0, 300)).toBeLessThan(300);
+  return { id, title };
+}
+
+const cleanupZz = async (api: any, ids: string[]) => {
+  for (const id of ids) await api('DELETE', `/ideas/${encodeURIComponent(id)}/cascade`);
+};
+
+test('stale review: Plan it opens the edit page with ?plan=1 and Save moves a gate-ready idea to Planning', async ({ page, ideas }) => {
+  const { api } = ideas;
+  const ids: string[] = [];
+  try {
+    const ready = await seedStale(api, 'PlanReady', {
+      description: GATE_DESC,
+      description_check: { what: true, size: true, look: true },
+      target_year: YEAR,
+      materials_none: true,
+      build_instructions: seedSteps(3),
+    });
+    ids.push(ready.id);
+    expect((await getIdeaV2(api, ready.id)).review_reason, 'seed is flagged stale').toBe('stale');
+
+    await page.goto('/review');
+    const row = page.getByTestId('review-row').filter({ hasText: ready.title });
+    await expect(row.getByRole('button', { name: 'Plan it' })).toBeVisible();
+    await row.getByRole('button', { name: 'Plan it' }).click();
+
+    await expect(page).toHaveURL(new RegExp(`/${ready.id}/edit\\?plan=1$`));
+    await expect(page.getByRole('heading', { name: 'Edit idea' })).toBeVisible();
+    // Save needs a dirty draft; a notes edit is the smallest real change.
+    await page.getByLabel('Notes').fill('planned from review');
+    await page.getByTestId('edit-save').click();
+    await expect(page.getByText('Moved to Planning')).toBeVisible();
+    await expect(page.getByTestId('plan-todos')).toHaveCount(0);
+
+    const item = await getIdeaV2(api, ready.id);
+    expect(item.status).toBe('Planning');
+    expect(item.notes).toBe('planned from review');
+    expect(item.build_instructions).toHaveLength(3);
+    // Planning ideas drop out of the stale queue (nothing was deleted).
+    await page.goto('/review');
+    await expect(page.getByTestId('review-row').filter({ hasText: ready.title })).toHaveCount(0);
+  } finally {
+    await cleanupZz(api, ids);
+  }
+});
+
+test('stale review: Plan it on an idea that is not gate-ready saves, stays Idea and lists to-dos', async ({ page, ideas }) => {
+  const { api } = ideas;
+  const ids: string[] = [];
+  try {
+    const bare = await seedStale(api, 'PlanBare');
+    ids.push(bare.id);
+
+    await page.goto('/review');
+    const row = page.getByTestId('review-row').filter({ hasText: bare.title });
+    await row.getByRole('button', { name: 'Plan it' }).click();
+    await expect(page).toHaveURL(new RegExp(`/${bare.id}/edit\\?plan=1$`));
+
+    await page.getByLabel('Notes').fill('still planning');
+    await page.getByTestId('edit-save').click();
+
+    // The save itself succeeds; the move is refused and the reasons show as to-dos.
+    await expect(page.getByTestId('dirty-state')).toHaveText('All changes saved');
+    await expect(page.getByTestId('plan-todos')).toBeVisible();
+    expect(await page.getByTestId('plan-todos').locator('li').count()).toBeGreaterThan(0);
+    await expect(page.getByText('Moved to Planning')).toHaveCount(0);
+
+    const item = await getIdeaV2(api, bare.id);
+    expect(item.status).toBe('Idea');
+    expect(item.notes).toBe('still planning');
+  } finally {
+    await cleanupZz(api, ids);
+  }
 });
