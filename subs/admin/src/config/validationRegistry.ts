@@ -227,7 +227,7 @@ export const VALIDATION_SUBS: ValidationSub[] = [
     id: 'workbench',
     name: 'Workbench',
     description: 'The seasonal build monitor: planning, in-progress and completed work by season and year.',
-    browserChecks: ['Monitor renders seeded ideas and maintenance by bucket, status and year; cards preview and deep-link'],
+    browserChecks: ['Monitor renders seeded ideas and maintenance by year and status; cards preview and deep-link'],
     unitSuites: ['Ideas handler API'],
     browserCommand: 'npm run test:e2e:workbench',
     readChecks: [
