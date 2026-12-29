@@ -22,7 +22,8 @@ import {
   Link,
 } from '@heroui/react';
 import { createItem, createIdea, updateIdea, updateItem, getIdeaCosts } from '../api/ideasApi';
-import { CLASS_TYPES, ITEMS_BASE_URL, type Idea } from '../config/ideasConfig';
+import { CLASS_TYPES, ITEMS_BASE_URL } from '../config/ideasConfig';
+import type { Idea } from '../config/lifecycle';
 import { PACK_MODE_OPTIONS, STORAGE_LOCATIONS, packModeToStorageFlags } from '../config/packMode';
 import { formatDate } from '../lib/format';
 import { copyMaterialsForRemainder, copyStepsForRemainder, remainderTargetYear } from '../lib/remainder';

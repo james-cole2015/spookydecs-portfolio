@@ -8,7 +8,6 @@ import { Button, Tab, Tabs } from '@heroui/react';
 import { Breadcrumbs, EmptyState, ErrorState, LoadingState, useToast } from '@spookydecs/ui';
 import { getIdeaV2, listIdeasV2 } from '../api/ideasApi';
 import { pendingCount, type Idea } from '../config/lifecycle';
-import type { Idea as LegacyIdea } from '../config/ideasConfig';
 import { BuildCompleteWizard } from '../components/BuildCompleteWizard';
 import { Banners } from '../components/detail/Banners';
 import { DescriptionBlock } from '../components/detail/DescriptionBlock';
@@ -135,7 +134,7 @@ export default function DetailPage() {
       </div>
 
       <BuildCompleteWizard
-        idea={idea as unknown as LegacyIdea}
+        idea={idea}
         isOpen={wizardOpen}
         onClose={() => {
           setWizardOpen(false);
