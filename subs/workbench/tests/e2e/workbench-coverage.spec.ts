@@ -1,22 +1,58 @@
-import { test, expect, createSentinelItem, createSentinelIdea, SENTINEL_MARKER } from './fixtures';
+import { test, expect, createSentinelItem, SENTINEL_MARKER } from './fixtures';
 import { STORAGE_STATE_PATH } from './global-setup';
 
 test.use({ storageState: STORAGE_STATE_PATH });
 
 // Seeded in NEXT year's buckets so the sentinels never mix with real work; the page's year pill for it is current+1.
 const YEAR = new Date().getFullYear() + 1;
+const TEST_TODAY = `${new Date().getFullYear()}-04-15`; // dev-only per-request clock, in season
+const PREFIX = 'ZZTEST-920-'; // every seeded idea carries this; swept before and after (never the real Planning ideas)
+const DESC =
+  'A six foot tall foam tombstone with a carved weathered face, standing near the front walk, painted charcoal grey with moss green accents and a faint glow at night.';
+const steps = Array.from({ length: 3 }, (_, i) => ({ title: `Step ${i + 1}`, status: 'pending', est_min: 30, location: 'indoor' }));
+const asList = (res: any) => {
+  const d = res.data ?? res.body?.data ?? res.body;
+  return Array.isArray(d) ? d : d?.ideas || [];
+};
+const sweepIdeas = async (api: any) => {
+  const mine = asList(await api('GET', '/ideas?schema=2')).filter((i: any) => String(i.title ?? '').startsWith(PREFIX));
+  for (const i of mine) await api('DELETE', `/ideas/${i.id}/cascade`);
+  return mine.length;
+};
+/** PUT bodies always carry id + title + season; description_check is saved through the PUT (writable), never by writing the table. */
 const put = (api: any, idea: any, patch: Record<string, unknown>) =>
-  api('PUT', `/ideas/${idea.id}`, { id: idea.id, title: idea.title, season: 'Halloween', ...patch });
+  api('PUT', '/ideas?schema=2', { id: idea.id, title: idea.title, season: 'Halloween', _test_today: TEST_TODAY, ...patch });
+const okRes = (r: any) => expect(r.status, JSON.stringify(r.body).slice(0, 300)).toBeLessThan(300);
 
-test('workbench: the seasonal monitor renders seeded ideas and maintenance by bucket, status and year; cards preview and deep-link', async ({ page, workbench }) => {
+/** Plan-ready idea: description + description_check + target_year + steps + materials_none, then PUT -> Planning (+ any later status). */
+async function seedIdea(api: any, label: string, targetYear: number, finalStatus: 'Planning' | 'Building' | 'Built' | 'Passed') {
+  const title = `${PREFIX}${label}-${Date.now()}`;
+  okRes(await api('POST', '/ideas?schema=2', {
+    title, season: 'Halloween', tags: [], description: DESC, notes: 'wb notes',
+    description_check: { what: true, size: true, look: true }, target_year: targetYear, materials_none: true, build_instructions: steps,
+  }));
+  const idea = asList(await api('GET', '/ideas?schema=2')).find((i: any) => i.title === title);
+  expect(idea, `seeded ${title} not found`).toBeTruthy();
+  const fields = { target_year: targetYear, description_check: { what: true, size: true, look: true } };
+  if (finalStatus === 'Passed') { okRes(await put(api, idea, { ...fields, status: 'Passed' })); return idea; }
+  okRes(await put(api, idea, { ...fields, status: 'Planning' }));
+  okRes(await put(api, idea, { steps_attested: true })); // override stamp must follow the final steps write
+  if (finalStatus !== 'Planning') okRes(await put(api, idea, { status: 'Building' }));
+  if (finalStatus === 'Built') okRes(await put(api, idea, { status: 'Built' }));
+  return idea;
+}
+
+test('workbench: the seasonal monitor renders seeded ideas and maintenance by year and status; cards preview and deep-link', async ({ page, workbench }) => {
   const { api } = workbench;
+  const pre = await sweepIdeas(api);
+  if (pre) console.log(`[e2e cleanup] preflight swept ${pre} ${PREFIX} idea(s)`);
+  try {
   const item = await createSentinelItem(api, 'wb item');
-  const active = await createSentinelIdea(api, 'wb active idea');
-  const done = await createSentinelIdea(api, 'wb abandoned idea');
-  const planning = await put(api, active, { status: 'Planning', link: 'https://example.com/wb-e2e', estimated_cost: 10, bucket: `${YEAR} Off-Season`, description: 'Seeded for the workbench e2e.', notes: 'wb notes' });
-  expect(planning.status, JSON.stringify(planning.body).slice(0, 300)).toBeLessThan(300);
-  const abandoned = await put(api, done, { status: 'Abandoned', bucket: `${YEAR} Off-Season` });
-  expect(abandoned.status, JSON.stringify(abandoned.body).slice(0, 300)).toBeLessThan(300);
+  const active = await seedIdea(api, 'building', YEAR, 'Building');
+  const planned = await seedIdea(api, 'planning', YEAR, 'Planning');
+  const done = await seedIdea(api, 'built', YEAR, 'Built');
+  const passed = await seedIdea(api, 'passed', YEAR, 'Passed');
+  const otherYear = await seedIdea(api, 'other-year', YEAR + 2, 'Planning');
 
   const rec = async (record_type: string, bucket: string, extra: Record<string, unknown> = {}) => {
     const title = `${SENTINEL_MARKER} wb ${record_type} ${bucket}`;
@@ -36,8 +72,16 @@ test('workbench: the seasonal monitor renders seeded ideas and maintenance by bu
 
   await test.step('API summary places each record in the right bucket and section', async () => {
     const s = (await api('GET', `/workbench/summary?year=${YEAR}`)).data;
-    expect(s.off_season.ideas.map((i: any) => i.title)).toContain(active.title);
-    expect(s.off_season.completed.ideas.map((i: any) => i.title)).toContain(done.title);
+    const offTitles = s.off_season.ideas.map((i: any) => i.title);
+    expect(offTitles).toContain(active.title); // Building is active
+    expect(offTitles).toContain(planned.title); // Planning is active
+    expect(s.off_season.ideas.find((i: any) => i.title === active.title).status).toBe('Building');
+    expect(s.off_season.completed.ideas.map((i: any) => i.title)).toContain(done.title); // Built is completed
+    const everywhere = JSON.stringify(s);
+    expect(everywhere, 'Passed ideas are excluded from the summary').not.toContain(passed.title);
+    expect(everywhere, 'grouping follows target_year: a later target_year is not in this year').not.toContain(otherYear.title);
+    const later = JSON.stringify((await api('GET', `/workbench/summary?year=${YEAR + 2}`)).data);
+    expect(later, 'the same idea appears under its own target_year').toContain(otherYear.title);
     expect(s.halloween.repairs.map((r: any) => r.title)).toContain(halloweenRepair);
     expect(s.christmas.inspections.map((r: any) => r.title)).toContain(christmasInspection);
     expect(s.off_season.maintenance_tasks.map((r: any) => r.title)).toContain(offSeasonTask);
@@ -70,7 +114,7 @@ test('workbench: the seasonal monitor renders seeded ideas and maintenance by bu
   await test.step('Idea card — preview modal shows description and notes, with a deep link to the idea', async () => {
     await page.locator('section').filter({ has: page.getByText(`${YEAR} Off-Season`, { exact: true }) }).getByText(active.title).click();
     const dialog = page.getByRole('dialog');
-    await expect(dialog.getByText('Seeded for the workbench e2e.')).toBeVisible();
+    await expect(dialog.getByText('A six foot tall foam tombstone')).toBeVisible();
     await expect(dialog.getByText('wb notes')).toBeVisible();
     await expect(dialog.locator('a', { hasText: 'View Record' })).toHaveAttribute('href', new RegExp(`/${active.id}$`));
     await dialog.getByRole('button', { name: 'Close', exact: true }).last().click();
@@ -85,6 +129,12 @@ test('workbench: the seasonal monitor renders seeded ideas and maintenance by bu
     await expect(dialog.locator('a', { hasText: 'View Record' })).toHaveAttribute('href', new RegExp(`/${encodeURIComponent(item.id)}/[^/]+$|/${item.id}/[^/]+$`));
   });
 
+  await test.step('Passed ideas never render', async () => {
+    await page.goto(`/?year=${YEAR}`);
+    await expect(page.getByText(active.title)).toBeVisible();
+    await expect(page.getByText(passed.title)).toHaveCount(0);
+  });
+
   await test.step('Clear deselects the pill; a year with no work shows the empty state', async () => {
     await page.goto(`/?year=${YEAR + 5}`);
     await expect(page.getByText(/No active work|Nothing scheduled/).first()).toBeVisible();
@@ -92,4 +142,8 @@ test('workbench: the seasonal monitor renders seeded ideas and maintenance by bu
     await expect(page.getByText('Seasonal Monitor')).toBeVisible();
     await expect(page.getByText(/Something went wrong|Failed to load/i)).toHaveCount(0);
   });
+  } finally {
+    const post = await sweepIdeas(api);
+    console.log(`[e2e cleanup] swept ${post} ${PREFIX} idea(s)`);
+  }
 });
