@@ -40,7 +40,6 @@ const SUB_AGENT_ROWS = [
 const UNMET_COPY: Record<string, string> = {
   what: 'Say what it is.',
   size: 'Give its size.',
-  where: 'Say where it goes.',
   look: 'Describe how it looks.',
   length: 'Write a longer description.',
 };
@@ -252,9 +251,9 @@ export function EnrichmentPanel({
   initial?: AgentEnrichment;
   /** Server-derived (DR9). `false` disables Ask Igor; absent = unknown, button stays enabled. */
   descriptionRobust?: boolean;
-  /** Unmet description criteria (`what|size|where|look|length`) shown while the gate is closed. */
+  /** Unmet description criteria (`what|size|look|length`) shown while the gate is closed. */
   descriptionUnmet?: string[];
-  /** The checklist is out of date (DR11): the gate is closed for that reason, not four missing prompts. */
+  /** The checklist is out of date (DR11): the gate is closed for that reason, not three missing prompts. */
   descriptionStale?: boolean;
   /** Suppress the "Ask Igor" / "Re-fetch" trigger buttons (matrix: agent_enrichment readonly). */
   readOnly?: boolean;

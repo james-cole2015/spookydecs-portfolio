@@ -91,10 +91,10 @@ describe('groupStepGaps / estLocationLines', () => {
 
 describe('checklistFor', () => {
   it('Idea stage: two rows, no step row, to-dos from description_unmet', () => {
-    const items = checklistFor(mk({ status: 'Idea', target_year: 2027, description_robust: false, description_unmet: ['where', 'look'] }));
+    const items = checklistFor(mk({ status: 'Idea', target_year: 2027, description_robust: false, description_unmet: ['size', 'look'] }));
     expect(items.map((i) => i.id)).toEqual(['target_year', 'description']);
     expect(items[0].met).toBe(true);
-    expect(items[1]).toMatchObject({ met: false, todo: 'Still needed: where it goes, how it looks' });
+    expect(items[1]).toMatchObject({ met: false, todo: 'Still needed: how big, how it looks' });
     expect(checklistCounter(mk({ status: 'Idea', target_year: 2027 }))).toEqual({ met: 1, total: 2 });
   });
 
@@ -165,5 +165,12 @@ describe('workflow table', () => {
     expect(requirementColumn(rows.steps_min, 'Idea->Planning')).toBe('Not needed');
     expect(requirementColumn(rows.steps_min, 'Planning->Building')).toBe('Required');
     expect(requirementColumn(rows.target_year, 'Planning->Building')).toBe('Required');
+  });
+});
+
+describe('legacy where flag (#945)', () => {
+  it('is ignored when an old server still lists it as unmet', () => {
+    const items = checklistFor(mk({ status: 'Idea', target_year: 2027, description_robust: false, description_unmet: ['where', 'look'] as never }));
+    expect(items[1].todo).toBe('Still needed: how it looks');
   });
 });

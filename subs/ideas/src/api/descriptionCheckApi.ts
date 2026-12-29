@@ -56,7 +56,7 @@ export interface DescriptionVerdictView {
   current: boolean;
 }
 
-const KEYS: DescriptionPromptKey[] = ['what', 'size', 'where', 'look'];
+const KEYS: DescriptionPromptKey[] = ['what', 'size', 'look'];
 
 /** The stored verdict, or null when the idea has none (or only unreadable data). Tolerates partial verdicts. */
 export function readDescriptionVerdict(idea: Pick<Idea, 'description_eval' | 'description_eval_current'>): DescriptionVerdictView | null {

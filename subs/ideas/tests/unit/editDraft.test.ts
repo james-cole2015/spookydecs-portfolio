@@ -5,7 +5,7 @@ import { buildPatch, cardFor, canAutoReapply, dropStepRefs, mergeBuildingSteps, 
 const idea = (over: Partial<Idea> = {}): Idea =>
   ({
     id: 'i1', title: 'Skull', season: 'Halloween', status: 'Planning',
-    description_check: { what: true, size: false, where: false, look: false, attested_at: '2026-01-01' },
+    description_check: { what: true, size: false, look: false, attested_at: '2026-01-01' },
     description_robust: false, proposals: [], proposals_rev: 3, plan_gaps: [], igor_description: 'x', tidy_last: undefined,
     build_instructions: [{ step_id: 'a', title: 'Cut', status: 'done', completed_at: 't', source_proposal_id: 'p1' }],
     materials: ['Glue', { name: 'Kilz', status: 'to_buy', needed_for: ['a'], sku: 's' }],
@@ -19,7 +19,11 @@ describe('buildPatch', () => {
     for (const k of ['proposals', 'proposals_rev', 'plan_draft', 'tidy_last', 'igor_description', 'description_robust', 'description_unmet', 'plan_gaps', 'last_touched_at', 'id', 'title', 'season']) {
       expect(patch).not.toHaveProperty(k);
     }
-    expect(patch.description_check).toEqual({ what: true, size: false, where: false, look: false });
+    expect(patch.description_check).toEqual({ what: true, size: false, look: false });
+  });
+  it('never sends a legacy where flag from old data', () => {
+    const i = idea({ description_check: { what: true, size: true, look: true, where: true } as never });
+    expect(buildPatch(seedDraft(i), i).description_check).toEqual({ what: true, size: true, look: true });
   });
   it('round-trips step unknown keys and material keys; never sends target_year null/undefined', () => {
     const i = idea();

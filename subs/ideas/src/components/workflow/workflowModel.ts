@@ -40,7 +40,7 @@ const LABEL: Record<string, string> = {
 };
 const DETAIL: Record<string, string> = {
   description:
-    'Say what it is, how big, where it goes and how it looks, in at least 120 characters. Press Evaluate on the edit page and Igor checks it. If you change the description later, evaluate again or confirm the checklist.',
+    'Say what it is, how big and how it looks, in at least 120 characters. Press Evaluate on the edit page and Igor checks it. If you change the description later, evaluate again or confirm the checklist.',
   slot: 'The workbench supports a limited number of simultaneous builds. Sending an existing build back to Planning frees a slot.',
 };
 const WHERE: Record<string, string> = {

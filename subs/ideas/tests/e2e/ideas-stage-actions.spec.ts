@@ -29,7 +29,7 @@ async function createIdea(api: any, label: string, extra: Record<string, unknown
     season: 'Halloween',
     tags: [],
     description: LONG_DESC,
-    description_check: { what: true, size: true, where: true, look: true },
+    description_check: { what: true, size: true, look: true },
     target_year: YEAR,
     materials_none: true,
     build_instructions: STEPS,

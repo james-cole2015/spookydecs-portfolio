@@ -6,7 +6,6 @@ import { normalizeMaterials, type NormalizedMaterial } from '../../lib/format';
 export interface DescriptionAttest {
   what: boolean;
   size: boolean;
-  where: boolean;
   look: boolean;
 }
 
@@ -63,7 +62,6 @@ export function seedDraft(idea: Idea): EditDraft {
     description_check: {
       what: !!chk?.what,
       size: !!chk?.size,
-      where: !!chk?.where,
       look: !!chk?.look,
     },
     steps: (idea.build_instructions ?? []).map((s) => ({ ...s })),
@@ -125,7 +123,7 @@ function numOrNull(text: string, base: number | null | undefined, parse: (s: str
 /**
  * The PUT patch (everything except id/title/season/expected_updated_at, which `putIdea` adds).
  * An explicit allow-list: no server-managed or derived field can leak into the body (UC5.4, X-05).
- * `description_check` carries the four booleans only, never `attested_at`.
+ * `description_check` carries the three booleans only, never `attested_at`.
  */
 export function buildPatch(draft: EditDraft, idea: Pick<Idea, 'estimated_cost' | 'remaining_units'>): Record<string, unknown> {
   const patch: Record<string, unknown> = {
@@ -133,7 +131,6 @@ export function buildPatch(draft: EditDraft, idea: Pick<Idea, 'estimated_cost' |
     description_check: {
       what: draft.description_check.what,
       size: draft.description_check.size,
-      where: draft.description_check.where,
       look: draft.description_check.look,
     },
     notes: draft.notes,

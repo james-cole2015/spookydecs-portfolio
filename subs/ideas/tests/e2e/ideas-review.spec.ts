@@ -47,7 +47,7 @@ test('stale review: keep, pass, carry-to, send back', async ({ page, ideas }) =>
 
   await test.step('seed target-passed Planning idea', async () => {
     ids.passed = await create(api, passed);
-    const r = await put(api, body(ids.passed, passed, { system_write: true, status: 'Planning', target_year: 2024, _test_today: '2024-04-01', build_instructions: steps, materials_none: true, description: LONG_DESC, description_check: { what: true, size: true, where: true, look: true } }));
+    const r = await put(api, body(ids.passed, passed, { system_write: true, status: 'Planning', target_year: 2024, _test_today: '2024-04-01', build_instructions: steps, materials_none: true, description: LONG_DESC, description_check: { what: true, size: true, look: true } }));
     expect(r.status, JSON.stringify(r.body).slice(0, 300)).toBeLessThan(300);
   });
 
@@ -55,7 +55,7 @@ test('stale review: keep, pass, carry-to, send back', async ({ page, ideas }) =>
   await test.step('seed carry-over Building idea (in-season _test_today)', async () => {
     ids.carry = await create(api, carry);
     const year = new Date().getUTCFullYear() + 1;
-    const common = { description: LONG_DESC, description_check: { what: true, size: true, where: true, look: true }, build_instructions: buildSteps, materials_none: true, target_year: year };
+    const common = { description: LONG_DESC, description_check: { what: true, size: true, look: true }, build_instructions: buildSteps, materials_none: true, target_year: year };
     const toPlanning = await put(api, body(ids.carry, carry, { ...common, status: 'Planning', _test_today: `${year}-04-01` }));
     // The steps override is its own PUT, after the final steps (the server binds it to their hash).
     const attested = toPlanning.status < 300 ? await put(api, body(ids.carry, carry, { steps_attested: true, _test_today: `${year}-04-01` })) : toPlanning;

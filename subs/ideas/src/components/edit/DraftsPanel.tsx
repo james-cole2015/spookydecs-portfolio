@@ -26,7 +26,7 @@ const GROUPS: Array<{ kind: ProposalKind; label: string }> = [
   { kind: 'step_attrs', label: 'Step settings' },
 ];
 
-const PROMPT_LABELS: Record<string, string> = { what: 'What it is', size: 'Size', where: 'Where', look: 'Look' };
+const PROMPT_LABELS: Record<string, string> = { what: 'What it is', size: 'Size', look: 'Look' };
 
 interface Props {
   idea: Idea;
