@@ -126,6 +126,28 @@ export interface DescriptionCheck {
 
 export type DescriptionUnmet = 'what' | 'size' | 'where' | 'look' | 'length';
 
+/** Server minimum description length (`description_check.MIN_DESCRIPTION_CHARS`). Presentation only; the server count wins. */
+export const MIN_DESCRIPTION_CHARS = 120;
+
+// Description evaluator (ideas-drafting DR11, #944). Types mirror the server; the UI never hashes.
+export type DescriptionPromptKey = 'what' | 'size' | 'where' | 'look';
+
+export interface DescriptionPromptVerdict {
+  met: boolean;
+  reason: string;
+}
+
+export interface DescriptionEval {
+  prompts: Record<DescriptionPromptKey, DescriptionPromptVerdict>;
+  robust?: boolean;
+  model_id?: string;
+  evaluated_at?: string;
+  input_hash?: string;
+}
+
+/** Server-derived: `stale` = the ticks no longer match the text and do not count. */
+export type DescriptionCheckState = 'stale' | 'evaluated' | 'manual' | 'none';
+
 export interface PlanGap {
   code: GapCode | string;
   step_id?: string;
@@ -212,6 +234,13 @@ export interface Idea {
   description_check?: DescriptionCheck;
   description_robust?: boolean;
   description_unmet?: DescriptionUnmet[];
+  /** DR11 stored verdict and server-derived flags; read through `readDescriptionVerdict` / `lib/descriptionEval`. */
+  description_eval?: DescriptionEval;
+  description_eval_current?: boolean;
+  description_check_state?: DescriptionCheckState;
+  description_check_current?: boolean;
+  description_check_overridden?: boolean;
+  description_check_source?: 'evaluator' | 'manual';
 
   proposals?: Proposal[];
   /** Absent = zero. */
@@ -325,6 +354,12 @@ export const REASON_COPY: Record<string, string> = {
   STEPS_CHECK_FAILED: 'The check did not finish. Try again, or confirm the steps yourself.',
   INVALID_STEPS_ATTESTED: 'The confirmation was not valid. Try again.',
   STEPS_ATTEST_NOT_ALLOWED: 'Steps can only be confirmed while an idea is in Idea or Planning.',
+  DESCRIPTION_TOO_SHORT: 'The description is a little short. It needs at least {min} characters (you have {length}). Add a sentence and try again.',
+  DESCRIPTION_TOO_LARGE: 'The description is too long to check. The limit is {max} characters.',
+  DESCRIPTION_UNCHANGED: 'Your description has not changed since the last check, so the result would be the same.',
+  DESCRIPTION_CHECK_FAILED: 'Igor could not check this. Nothing was changed. Try again, or tick the boxes yourself.',
+  DESCRIPTION_CONFIRM_NOT_ALLOWED: 'The checklist can only be confirmed while an idea is in Idea or Planning.',
+  INVALID_DESCRIPTION_CHECK_CONFIRM: 'The confirmation was not valid. Try again.',
   SEASON_CLOSED: 'Builds open on {opens_on}.',
   NO_SLOT: 'The bench is full ({count} of {max} builds active).',
   TRANSITION_NOT_ALLOWED: 'That move is not allowed from {from} to {to}.',

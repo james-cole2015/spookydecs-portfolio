@@ -6,7 +6,8 @@
  * The check response carries NO `item` (and never moves `updated_at`), so callers refetch the idea after it.
  * The PUT moves `updated_at`; adopt `data.updatedAt` from the PUT response.
  */
-import { ApiError, getEndpoint, putIdea, type ApiErrorDetails } from './ideasApi';
+import { ApiError, putIdea } from './ideasApi';
+import { postIdeaAction } from './ideaAction';
 import { readUpdatedAt, reasonText, type Idea, type StepsCheck, type StepsGateState } from '../config/lifecycle';
 
 export interface StepsCheckResult {
@@ -19,23 +20,7 @@ export interface StepsCheckResult {
 
 /** POST /ideas/{id}/steps-check. Synchronous in v1 (observed 2 to 5 s). `force` only after a 409 STEPS_UNCHANGED. */
 export async function checkSteps(id: string, opts: { force?: boolean } = {}): Promise<StepsCheckResult> {
-  const response = await fetch(await getEndpoint(`/${encodeURIComponent(id)}/steps-check`), {
-    method: 'POST',
-    headers: window.SpookyAuth.buildHeaders(),
-    body: JSON.stringify(opts.force ? { force: true } : {}),
-  });
-  if (response.status === 401) {
-    await window.SpookyAuth.redirectToLogin();
-    throw new Error('Your session has expired. Redirecting to login…');
-  }
-  const isJson = response.headers.get('content-type')?.includes('application/json');
-  const json = isJson ? await response.json().catch(() => null) : null;
-  if (!response.ok) {
-    const message = json?.error || json?.message || `HTTP ${response.status}: ${response.statusText}`;
-    const details = json?.details && typeof json.details === 'object' ? (json.details as ApiErrorDetails) : undefined;
-    throw new ApiError(message, response.status, details);
-  }
-  const d = json && typeof json === 'object' && 'data' in json ? json.data : json;
+  const d = await postIdeaAction(id, 'steps-check', opts.force ? { force: true } : {});
   return {
     steps_check: d?.steps_check,
     steps_check_current: d?.steps_check_current === true,

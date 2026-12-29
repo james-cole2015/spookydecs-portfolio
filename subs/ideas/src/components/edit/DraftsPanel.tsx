@@ -8,7 +8,9 @@ import { ApiError, getIdea } from '../../api/ideasApi';
 import { acceptProposals, rejectProposals, startDraftPlan, type FailedRow } from '../../api/proposalsApi';
 import { planDraftState, reasonText, type Idea, type PlanDraft, type Proposal, type ProposalKind } from '../../config/lifecycle';
 import { selectAcceptAllIds } from '../../lib/proposalSelection';
+import { HELD_REASON, isStaleSaved } from '../../lib/descriptionEval';
 import { refusalText } from './ScratchpadCard';
+import TidyAcceptAlert from './TidyAcceptAlert';
 
 const POLL_MS = 3000;
 
@@ -97,6 +99,8 @@ export default function DraftsPanel({ idea, dirty, onSaveFirst, onChanged, adopt
   const [starting, setStarting] = useState(false);
   const [draftPlan, setDraftPlan] = useState<PlanDraft | undefined>();
   const [draftNote, setDraftNote] = useState<string | null>(null);
+  // A Tidy description proposal was accepted this visit: the text changed, so the checklist went stale (#945).
+  const [acceptedDescription, setAcceptedDescription] = useState(false);
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
@@ -153,9 +157,11 @@ export default function DraftsPanel({ idea, dirty, onSaveFirst, onChanged, adopt
   const canDraft = !running && !dirty && idea.description_robust === true;
   const draftHint = dirty
     ? 'Save your changes first.'
-    : idea.description_robust !== true
-      ? `Describe the idea first${unmet.length ? ` (still needed: ${unmet.join(', ')})` : ''}.`
-      : null;
+    : isStaleSaved(idea)
+      ? HELD_REASON
+      : idea.description_robust !== true
+        ? `Describe the idea first${unmet.length ? ` (still needed: ${unmet.join(', ')})` : ''}.`
+        : null;
 
   const ensureSaved = async () => !dirty || (await onSaveFirst());
 
@@ -169,6 +175,9 @@ export default function DraftsPanel({ idea, dirty, onSaveFirst, onChanged, adopt
       const res = kind === 'accept' ? await acceptProposals(idea.id, ids) : await rejectProposals(idea.id, ids);
       const next = res.item ?? ((await getIdea(idea.id)) as unknown as Idea | null);
       if (next) onChanged(next);
+      if (kind === 'accept' && (idea.proposals ?? []).some((p) => p.kind === 'description' && ids.includes(p.proposal_id))) {
+        setAcceptedDescription(true);
+      }
       if (res.failed.length > 0) setRowErrors(failureMap(res.failed));
     } catch (e) {
       if (e instanceof ApiError) {
@@ -233,6 +242,11 @@ export default function DraftsPanel({ idea, dirty, onSaveFirst, onChanged, adopt
         </div>
       }
     >
+      {acceptedDescription && isStaleSaved(idea) && !dirty && (
+        <div className="mb-2">
+          <TidyAcceptAlert idea={idea} onChanged={onChanged} />
+        </div>
+      )}
       {draftHint && !running && (
         <p className="mb-2 text-small text-default-500" data-testid="igor-hint">
           {draftHint}
