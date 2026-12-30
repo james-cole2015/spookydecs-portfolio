@@ -61,7 +61,7 @@
         <div class="lifecycle-num">2</div>
         <div>
           <h3 class="lifecycle-title">Stage</h3>
-          <p class="lifecycle-desc">Storage totes — and, for large or awkward props that don't live in a tote at all, individual items — are pulled and marked staged. This is the only point where Deployments reaches into Storage, and it does so by reading eligible items directly rather than duplicating what Storage already knows.</p>
+          <p class="lifecycle-desc">Storage totes — and, for large or awkward props that don't live in a tote at all, individual items — are pulled and marked staged. This is the only point where Deployments reaches into Storage, and it does so by reading eligible items directly rather than duplicating what Storage already knows. Loose Ready items can be staged without a tote.</p>
         </div>
       </div>
 
@@ -69,7 +69,7 @@
         <div class="lifecycle-num">3</div>
         <div>
           <h3 class="lifecycle-title">Deploy</h3>
-          <p class="lifecycle-desc">Work sessions track who's actively setting up and when. Items get placed into zones and wired to power connections one at a time; completing the deployment bulk-advances every staged item to deployed in one step — and is blocked outright if a session is still open, so a deployment can't be marked done while someone's mid-setup.</p>
+          <p class="lifecycle-desc">Items are declared into zones one at a time, and declaring is the single act that moves an item to PreDeployment. Connections are wired once. A light's illuminates targets live on its placement. A gap list shows what is declared but not yet wired.</p>
         </div>
       </div>
 
@@ -85,7 +85,7 @@
         <div class="lifecycle-num">5</div>
         <div>
           <h3 class="lifecycle-title">Archive</h3>
-          <p class="lifecycle-desc">Once torn down, a deployment becomes historical — queryable on its own, with the season's full zone/session/connection layout preserved for next year's planning instead of thrown away.</p>
+          <p class="lifecycle-desc">Once torn down, a deployment becomes historical — queryable on its own, with the season's full zone/placement/connection layout preserved, then locked: archived deployments are immutable apart from an admin-only amend, which records a missing placement or connection in a single DynamoDB transaction. The layout is kept for next year's planning instead of thrown away.</p>
         </div>
       </div>
 
@@ -100,6 +100,7 @@
         status transitions in the same operation. That coupling is deliberate: it's what lets Items,
         Storage, and Workbench all show a consistent, real-time picture of "where is this thing right now"
         without a separate reconciliation process running behind the scenes.
+        The server, not the UI, enforces the staging gate: placing or wiring an unstaged item returns 409 not_staged, so scripts, the assistant and the API cannot bypass it.
       </p>
     </div>
   </main>

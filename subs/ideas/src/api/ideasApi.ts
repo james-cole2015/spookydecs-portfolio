@@ -5,13 +5,80 @@
  * (SpookyConfig.get() is cached, and ConfigProvider warms it at boot). The
  * `success/data` response unwrapping and 401→redirect are preserved exactly.
  */
-import type { Idea, Cost } from '../config/ideasConfig';
+import type { Cost } from '../config/ideasConfig';
+import type { Idea } from '../config/lifecycle';
+import { readUpdatedAt } from '../config/lifecycle';
 
 function auth() {
   return window.SpookyAuth;
 }
 
-async function handleResponse(response: Response): Promise<any> {
+/** One normalized refusal reason (ideas-model C3 / drafting), whichever shape the server used. */
+export interface GateReason {
+  code: string;
+  message?: string;
+  unmet?: string[];
+  [key: string]: unknown;
+}
+
+export interface ApiErrorDetails {
+  code?: string;
+  transition?: string;
+  reasons?: GateReason[];
+  unmet?: string[];
+  [key: string]: unknown;
+}
+
+/**
+ * HTTP error that keeps the server envelope (UC2). `reasons` normalizes BOTH refusal shapes (X-03):
+ * ideas-model `details:{code:'GATE_FAILED', reasons:[...]}` and drafting's flat
+ * `details:{code, unmet}` (with or without its one-element `reasons[]`).
+ */
+export class ApiError extends Error {
+  status: number;
+  code?: string;
+  details?: ApiErrorDetails;
+  reasons: GateReason[];
+
+  constructor(message: string, status: number, details?: ApiErrorDetails) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.details = details;
+    this.code = details?.code;
+    this.reasons = normalizeReasons(message, details);
+  }
+
+  /** 409 STALE_WRITE: the server's current version token (handler sends snake `updated_at`; camel tolerated). */
+  get currentUpdatedAt(): string | undefined {
+    return details409(this.details);
+  }
+}
+
+function details409(d?: ApiErrorDetails): string | undefined {
+  if (!d) return undefined;
+  return readUpdatedAt({ updatedAt: d.updatedAt as string | undefined, updated_at: d.updated_at as string | undefined });
+}
+
+/** Drop `target_year: null` (server 400s on null; omit the key instead). Returns a shallow copy. */
+export function stripNullTargetYear<T extends Record<string, unknown>>(body: T): T {
+  if (body && 'target_year' in body && (body.target_year === null || body.target_year === undefined)) {
+    const { target_year: _t, ...rest } = body;
+    return rest as T;
+  }
+  return body;
+}
+
+export function normalizeReasons(message: string, details?: ApiErrorDetails): GateReason[] {
+  if (!details) return [];
+  if (Array.isArray(details.reasons) && details.reasons.length > 0) return details.reasons;
+  if (details.code) return [{ ...details, code: details.code, message }];
+  return [];
+}
+
+type Parsed = { data: any; warnings: any[] };
+
+async function parseResponse(response: Response): Promise<Parsed> {
   if (response.status === 401) {
     // Mid-session token expiry — bounce to login, then throw so callers surface an
     // error rather than silently collapsing to []. AuthGate blocks unauthenticated
@@ -24,27 +91,39 @@ async function handleResponse(response: Response): Promise<any> {
 
   if (!response.ok) {
     let errorMessage = `HTTP ${response.status}: ${response.statusText}`;
+    let details: ApiErrorDetails | undefined;
     if (contentType?.includes('application/json')) {
       const errorData = await response.json();
       errorMessage = errorData.error || errorData.message || errorMessage;
+      if (errorData.details && typeof errorData.details === 'object') details = errorData.details;
     }
-    throw new Error(errorMessage);
+    throw new ApiError(errorMessage, response.status, details);
   }
 
   if (contentType?.includes('application/json')) {
     const json = await response.json();
     if (json && typeof json === 'object' && 'success' in json && 'data' in json) {
-      return json.data;
+      // `warnings` is a TOP-LEVEL key beside `data` (X-12), not under details.
+      return { data: json.data, warnings: Array.isArray(json.warnings) ? json.warnings : [] };
     }
-    return json;
+    return { data: json, warnings: [] };
   }
 
-  return null;
+  return { data: null, warnings: [] };
 }
 
-async function getEndpoint(): Promise<string> {
+async function handleResponse(response: Response): Promise<any> {
+  return (await parseResponse(response)).data;
+}
+
+/**
+ * `/ideas` URL with `?schema=2` appended once (C1/D26), so every call gets the v2 view.
+ * Pass a sub-path (`/${id}/tidy`) so the query string stays at the end. No argument = the
+ * collection URL. Exported for proposalsApi / lifecycleApi: never copy it.
+ */
+export async function getEndpoint(path = ''): Promise<string> {
   const { API_ENDPOINT } = await window.SpookyConfig.get();
-  return `${API_ENDPOINT}/ideas`;
+  return `${API_ENDPOINT}/ideas${path}?schema=2`;
 }
 
 async function getApiBase(): Promise<string> {
@@ -62,9 +141,8 @@ export async function listIdeas(): Promise<Idea[]> {
 
 // GET single idea by id — cheap polling target; falls back to the list scan.
 export async function getIdea(id: string): Promise<Idea | null> {
-  const endpoint = await getEndpoint();
   try {
-    const response = await fetch(`${endpoint}/${encodeURIComponent(id)}`, {
+    const response = await fetch(await getEndpoint(`/${encodeURIComponent(id)}`), {
       method: 'GET',
       headers: auth().buildHeaders(),
     });
@@ -79,8 +157,7 @@ export async function getIdea(id: string): Promise<Idea | null> {
 
 // POST /ideas/{id}/enrich — kick off async agent enrichment (returns 202 body)
 export async function startEnrichment(id: string): Promise<any> {
-  const endpoint = await getEndpoint();
-  const response = await fetch(`${endpoint}/${encodeURIComponent(id)}/enrich`, {
+  const response = await fetch(await getEndpoint(`/${encodeURIComponent(id)}/enrich`), {
     method: 'POST',
     headers: auth().buildHeaders(),
   });
@@ -90,8 +167,7 @@ export async function startEnrichment(id: string): Promise<any> {
 // POST /ideas/{id}/review-instructions — advisory Bedrock quality check on
 // build_instructions (#598), synchronous, fires once per Move-to-Workbench click.
 export async function reviewBuildInstructions(id: string): Promise<any> {
-  const endpoint = await getEndpoint();
-  const response = await fetch(`${endpoint}/${encodeURIComponent(id)}/review-instructions`, {
+  const response = await fetch(await getEndpoint(`/${encodeURIComponent(id)}/review-instructions`), {
     method: 'POST',
     headers: auth().buildHeaders(),
   });
@@ -99,12 +175,13 @@ export async function reviewBuildInstructions(id: string): Promise<any> {
 }
 
 // POST create new idea
-export async function createIdea(body: Partial<Idea>): Promise<any> {
+// Handler returns `data: { id, item }` (the created idea is `item`).
+export async function createIdea(body: Partial<Idea>): Promise<{ id: string; item: Idea; [k: string]: any }> {
   const endpoint = await getEndpoint();
   const response = await fetch(endpoint, {
     method: 'POST',
     headers: auth().buildHeaders(),
-    body: JSON.stringify(body),
+    body: JSON.stringify(stripNullTargetYear(body as Record<string, unknown>)),
   });
   return await handleResponse(response);
 }
@@ -115,7 +192,7 @@ export async function updateIdea(body: Partial<Idea> & { id: string }): Promise<
   const response = await fetch(endpoint, {
     method: 'PUT',
     headers: auth().buildHeaders(),
-    body: JSON.stringify(body),
+    body: JSON.stringify(stripNullTargetYear(body as Record<string, unknown>)),
   });
   return await handleResponse(response);
 }
@@ -198,8 +275,7 @@ export async function getIdeaPhotos(ideaId: string, photoType?: string): Promise
 
 // DELETE idea via cascade endpoint — removes associated costs + photos then the idea.
 export async function deleteIdea(id: string): Promise<any> {
-  const endpoint = await getEndpoint();
-  const response = await fetch(`${endpoint}/${encodeURIComponent(id)}/cascade`, {
+  const response = await fetch(await getEndpoint(`/${encodeURIComponent(id)}/cascade`), {
     method: 'DELETE',
     headers: auth().buildHeaders(),
   });
@@ -208,10 +284,72 @@ export async function deleteIdea(id: string): Promise<any> {
 
 // GET preview of records that would be deleted with the idea (no side effects)
 export async function previewIdeaCascade(id: string): Promise<any> {
-  const endpoint = await getEndpoint();
-  const response = await fetch(`${endpoint}/${encodeURIComponent(id)}/cascade`, {
+  const response = await fetch(await getEndpoint(`/${encodeURIComponent(id)}/cascade`), {
     method: 'GET',
     headers: auth().buildHeaders(),
   });
   return await handleResponse(response);
+}
+
+// ---------------------------------------------------------------------------
+// v2 additions (#764, UC2)
+// ---------------------------------------------------------------------------
+
+/** Typed v2 views of the same calls (additive; the legacy signatures above are unchanged). */
+export async function listIdeasV2(): Promise<Idea[]> {
+  return (await listIdeas()) as unknown as Idea[];
+}
+export async function getIdeaV2(id: string): Promise<Idea | null> {
+  return (await getIdea(id)) as unknown as Idea | null;
+}
+
+export interface Warning {
+  code: string;
+  [key: string]: unknown;
+}
+
+/**
+ * PUT /ideas with `id` in the body; returns `{ data, warnings }` (top-level `warnings`, X-12). Throws ApiError.
+ * The handler responds `data: { item: <idea> }`; `data` here is the unwrapped idea (`item`).
+ * `target_year: null` is dropped from the body (server 400s on null).
+ */
+export async function updateIdeaFull(
+  body: Record<string, unknown> & { id: string },
+): Promise<{ data: Idea; warnings: Warning[] }> {
+  const response = await fetch(await getEndpoint(), {
+    method: 'PUT',
+    headers: auth().buildHeaders(),
+    body: JSON.stringify(stripNullTargetYear(body)),
+  });
+  const { data, warnings } = await parseResponse(response);
+  return { data: (data?.item ?? data) as Idea, warnings };
+}
+
+const IDENTITY_KEYS = ['id', 'title', 'season'] as const;
+
+/**
+ * PUT body for `putIdea` (N-10): the patch first, then `id`/`title`/`season` from `current` so a
+ * patch can never override identity; `expected_updated_at` only when asked.
+ */
+export function buildPutBody(
+  current: Pick<Idea, 'id' | 'title' | 'season'>,
+  patch: Record<string, unknown>,
+  opts?: { expectedUpdatedAt?: string },
+): Record<string, unknown> & { id: string } {
+  const body: Record<string, unknown> = { ...patch };
+  for (const k of IDENTITY_KEYS) body[k] = current[k];
+  if (opts?.expectedUpdatedAt) body.expected_updated_at = opts.expectedUpdatedAt;
+  return body as Record<string, unknown> & { id: string };
+}
+
+/**
+ * The shared writer for every PUT that is not the edit page's full allow-list save (Pass, Restore,
+ * carry-over, stage actions). The server's validate_payload 400s without title and season.
+ */
+export function putIdea(
+  current: Pick<Idea, 'id' | 'title' | 'season'>,
+  patch: Record<string, unknown>,
+  opts?: { expectedUpdatedAt?: string },
+): Promise<{ data: Idea; warnings: Warning[] }> {
+  return updateIdeaFull(buildPutBody(current, patch, opts));
 }

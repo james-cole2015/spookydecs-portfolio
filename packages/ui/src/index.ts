@@ -112,3 +112,5 @@ export {
 } from './lib/deploymentIntake';
 export type { IntakeDeployment, StageFailure, StageOutcome, StageResponseData } from './lib/deploymentIntake';
 export { spookyHeroUI } from './theme';
+export { Stepper } from './components/Stepper';
+export type { StepperProps } from './components/Stepper';

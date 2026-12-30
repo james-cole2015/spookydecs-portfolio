@@ -1,7 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { test, expect, sentinelName, findSentinels } from './fixtures';
 import { STORAGE_STATE_PATH } from './global-setup';
-import { selectOption } from '../../../_e2e/shared/ui';
 import { IMG } from '../../../images/tests/shared/sentinel.mjs';
 
 test.use({ storageState: STORAGE_STATE_PATH });
@@ -31,8 +30,7 @@ test('ideas photo: create with a photo → stored and shown → cascade delete r
   await test.step('Create — idea with an attached photo through FormPage', async () => {
     await page.goto('/create');
     await page.getByLabel('Title').fill(title);
-    await selectOption(page, 'Season', 'Halloween');
-    await page.getByLabel('Description').fill('Created by the #623 e2e suite; safe to delete.');
+    await page.getByRole('radio', { name: 'Halloween' }).click();
     await page.locator('input[type="file"]').setInputFiles({ name: 'e2e-idea.jpg', mimeType: 'image/jpeg', buffer: IMG });
     await expect(page.getByAltText('preview')).toBeVisible();
     await page.getByRole('button', { name: 'Create Idea' }).click();
@@ -52,6 +50,7 @@ test('ideas photo: create with a photo → stored and shown → cascade delete r
     expect(photo).toMatchObject({ idea_id: id });
     expect(photo.cloudfront_url).toBeTruthy();
     await page.goto(`/${id}`);
+    await page.getByRole('tab', { name: 'Details' }).click();
     await expect(page.getByRole('heading', { name: 'Photos' }).or(page.getByText('Photos', { exact: true })).first()).toBeVisible();
     // Keys are `images/items/dev/misc/image-<Season>-idea-<ts>-<rand>.jpeg` (the thumb adds a `thumb-` prefix), so neither
     // photo_id nor the idea id appears in the URL (#732). Match the stored file's unique stem instead.
@@ -92,6 +91,7 @@ test('ideas agentic: Ask Igor and Quick add are accepted, and a delete mid-run l
     expect(idea, 'idea created').toBeTruthy();
 
     await page.goto(`/${idea.id}`);
+    await page.getByRole('tab', { name: /^Igor/ }).click();
     const accepted = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().includes(`${idea.id}/enrich`));
     // The panel is a collapsed accordion: open it (the trigger button), then press the inner "Ask Igor" action button.
     await page.getByRole('button', { name: 'Ask Igor' }).click();

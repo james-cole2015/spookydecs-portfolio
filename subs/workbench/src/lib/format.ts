@@ -45,6 +45,12 @@ export const WORKBENCH_STATUS_COLORS: Record<string, ChipColor> = {
   todo: 'default',
   not_started: 'default',
   backlog: 'default',
+  // Idea lifecycle (same palette as subs/ideas STAGE_COLOR; Passed is an outcome, not an error).
+  idea: 'default',
+  planning: 'primary',
+  building: 'warning',
+  built: 'success',
+  passed: 'secondary',
 };
 
 /**

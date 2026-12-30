@@ -48,11 +48,24 @@ export function heroImageUrl(images: string[] | undefined, link?: string): strin
   return yt ? `https://img.youtube.com/vi/${yt}/hqdefault.jpg` : null;
 }
 
-/** Normalize a materials list (strings or {name,done}) to {name,done} objects. */
+/** A normalized material: always `name` + `done`; `status`, `needed_for` and any unknown key survive (N-2). */
+export interface NormalizedMaterial {
+  name: string;
+  done: boolean;
+  status?: 'have' | 'to_buy';
+  needed_for?: string[];
+  [key: string]: unknown;
+}
+
+/**
+ * Normalize a materials list (bare strings or objects) to objects. A bare string becomes
+ * `{ name, done: false }`; an object keeps every key it carries (`status`, `needed_for`, unknown
+ * keys) so the next edit never erases what the server stored (N-2). Safe for undefined/null.
+ */
 export function normalizeMaterials(
-  materials?: Array<{ name: string; done?: boolean } | string>,
-): Array<{ name: string; done: boolean }> {
+  materials?: Array<{ name: string; done?: boolean } | string> | null,
+): NormalizedMaterial[] {
   return (materials || []).map((m) =>
-    typeof m === 'string' ? { name: m, done: false } : { name: m.name, done: !!m.done },
+    typeof m === 'string' ? { name: m, done: false } : ({ ...m, name: m.name, done: !!m.done } as NormalizedMaterial),
   );
 }

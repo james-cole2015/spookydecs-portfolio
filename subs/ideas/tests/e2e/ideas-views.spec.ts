@@ -3,18 +3,17 @@ import { STORAGE_STATE_PATH } from './global-setup';
 
 test.use({ storageState: STORAGE_STATE_PATH });
 
-test('ideas views: landing, list, active-builds list and acquisitions load', async ({ page, ideas }) => {
+// #764: v2 routes + landing. Requires ideas-model handlers on dev (?schema=2 returns v2 statuses).
+test('ideas views: landing, list, review and acquisitions load; landing rows deep-link', async ({ page, ideas }) => {
   const { api } = ideas;
   const title = sentinelName('Board');
-  const created = await api('POST', '/ideas', {
-    title, season: 'Halloween', status: 'Considering', tags: [], description: 'board check', link: 'https://example.com/board',
+  const created = await api('POST', '/ideas?schema=2', {
+    title, season: 'Halloween', status: 'Idea', tags: [], description: 'board check', link: 'https://example.com/board',
   });
   expect(created.status).toBeLessThan(300);
-  const idea = (await findSentinels(api)).find((i: any) => i.title === title);
-  const moved = await api('PUT', `/ideas/${idea.id}`, { id: idea.id, title, season: 'Halloween', status: 'Planning' });
-  expect(moved.status, JSON.stringify(moved.body).slice(0, 200)).toBeLessThan(300);
+  expect((await findSentinels(api)).some((i: any) => i.title === title)).toBe(true);
 
-  for (const path of ['/', '/list', '/list?status=Workbench', '/acquisitions']) {
+  for (const path of ['/', '/list', '/list?status=Building', '/review', '/acquisitions']) {
     await test.step(path, async () => {
       const resp = await page.goto(path);
       expect(resp?.status()).toBeLessThan(400);
@@ -23,8 +22,47 @@ test('ideas views: landing, list, active-builds list and acquisitions load', asy
     });
   }
 
-  await test.step('Legacy /workbench redirects to the Workbench list', async () => {
+  await test.step('every /ideas request carries ?schema=2', async () => {
+    const urls: string[] = [];
+    page.on('request', (r) => {
+      if (/\/ideas(\/|\?|$)/.test(new URL(r.url()).pathname + new URL(r.url()).search)) urls.push(r.url());
+    });
+    await page.goto('/');
+    await page.waitForLoadState('networkidle');
+    expect(urls.length).toBeGreaterThan(0);
+    for (const u of urls) expect(u).toContain('schema=2');
+  });
+
+  await test.step('landing: five stats, ten rows, Inspirations disabled', async () => {
+    await page.goto('/');
+    await page.waitForLoadState('networkidle');
+    for (const label of ['Ideas', 'Planning', 'Building', 'Plan-ready', 'Igor waiting']) {
+      await expect(page.getByText(label, { exact: true }).first()).toBeVisible();
+    }
+    await expect(page.getByRole('button', { name: /Inspirations/ })).toBeDisabled();
+    await page.getByRole('button', { name: /Browse Ideas/ }).click();
+    await page.waitForURL(/\/list$/);
+  });
+
+  await test.step('rows open the filtered list or screen', async () => {
+    const rows: Array<[RegExp, RegExp]> = [
+      [/Needs a plan/, /\/list\?status=Planning&plan=needs/],
+      [/Ready to complete/, /\/list\?status=Building&ready=1/],
+      [/Igor drafts waiting/, /\/list\?drafts=1/],
+      [/Review stale ideas/, /\/review$/],
+      [/Active Builds/, /\/list\?status=Building/],
+      [/How stages work/, /\/workflow$/],
+    ];
+    for (const [name, url] of rows) {
+      await page.goto('/');
+      await page.waitForLoadState('networkidle');
+      await page.getByRole('button', { name }).click();
+      await page.waitForURL(url);
+    }
+  });
+
+  await test.step('Legacy /workbench redirects to the Building list', async () => {
     await page.goto('/workbench');
-    await page.waitForURL(/\/list\?status=Workbench/);
+    await page.waitForURL(/\/list\?status=Building/);
   });
 });
