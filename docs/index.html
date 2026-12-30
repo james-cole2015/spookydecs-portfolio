@@ -93,11 +93,11 @@
           <span class="stat-label">Items Tracked</span>
         </div>
         <div class="stat-card">
-          <span class="stat-num">15+</span>
+          <span class="stat-num">60+</span>
           <span class="stat-label">Lambda Functions</span>
         </div>
         <div class="stat-card">
-          <span class="stat-num">13</span>
+          <span class="stat-num">14</span>
           <span class="stat-label">Subsystems</span>
         </div>
         <div class="stat-card">
@@ -145,7 +145,7 @@
             <li class="solution-item">Automated status transitions triggered by packing, deployments, and maintenance events</li>
             <li class="solution-item">Power network graph tracking outlets → cords → items</li>
             <li class="solution-item">Full seasonal lifecycle: plan → stage → deploy → teardown → archive</li>
-            <li class="solution-item">AI agents for natural language queries, data enrichment, and receipt scanning</li>
+            <li class="solution-item">AI agents for natural language queries, plan drafting, data enrichment, and receipt scanning</li>
           </ul>
         </div>
       </div>
@@ -228,12 +228,12 @@
               </g>
 
               <!-- COMPUTE LAYER -->
-              <g class="arch-node" data-id="lambda" data-label="Lambda Functions (16+)" data-desc="All business logic runs in Lambda — Python 3.12 for most handlers, Node.js 20.x for image processing. Each subsystem has its own Lambda(s): items, storage, deployments, maintenance, audit, images, finance, inspector, ideas, acquisitions, gallery, workbench, tracker, admin, Iris, Inspector Gadget, the Inspector Executor, and the Renfield enrichment worker. Functions share a common response utility and are wired to API Gateway via route-level integrations.">
+              <g class="arch-node" data-id="lambda" data-label="Lambda Functions (60+)" data-desc="All business logic runs in Lambda — Python 3.12 for most handlers, Node.js 20.x for image processing. Each subsystem has its own Lambda(s): items, storage, deployments, maintenance, audit, images, finance, inspector, ideas, acquisitions, gallery, workbench, tracker, admin, Iris, Inspector Gadget, the Inspector Executor, the Renfield enrichment worker, the Ideas draft worker, and the Ideas notify consumer. Functions share a common response utility and are wired to API Gateway via route-level integrations.">
                 <rect x="110" y="282" width="300" height="52" rx="6" fill="#1a1a24" stroke="#374151" stroke-width="1.5" class="node-rect"/>
                 <text x="260" y="304" text-anchor="middle" fill="#e5e7eb" font-size="12" font-weight="600" font-family="Inter, sans-serif">Lambda Functions</text>
-                <text x="260" y="321" text-anchor="middle" fill="#6b7280" font-size="10" font-family="Inter, sans-serif">15+ handlers · Python 3.12 · Node.js 20.x</text>
+                <text x="260" y="321" text-anchor="middle" fill="#6b7280" font-size="10" font-family="Inter, sans-serif">60+ handlers · Python 3.12 · Node.js 20.x</text>
               </g>
-              <g class="arch-node" data-id="bedrock" data-label="AWS Bedrock (Claude)" data-desc="Multiple AI workloads run through AWS Bedrock. Iris (admin assistant) uses Claude 3.5 Sonnet with a 10-iteration agentic tool-calling loop. Inspector Gadget uses Claude Sonnet 4.6 for read-only violation enrichment and staged resolution pre-staging. Igor — the Ideas enrichment agent — is a Bedrock multi-agent collaboration: a Sonnet 4.6 supervisor orchestrator fans out to three Haiku 4.5 sub-agents (Photos, Purchase Links, Research), each with its own action-group Lambda. Renfield — the Acquisitions enrichment agent — is a single Haiku 4.5 agent that researches a product URL and pre-fills the purchase. All agents operate through the existing API Gateway or async workers — no direct DynamoDB access. Async search_text generation on items and ideas and receipt scanning also run on Bedrock (Claude Haiku 4.5), so all Claude calls go through one AWS-native, IAM-governed path.">
+              <g class="arch-node" data-id="bedrock" data-label="AWS Bedrock (Claude)" data-desc="Multiple AI workloads run through AWS Bedrock. Iris (admin assistant) uses Claude 3.5 Sonnet with a 10-iteration agentic tool-calling loop. Inspector Gadget uses Claude Sonnet 4.6 for read-only violation enrichment and staged resolution pre-staging. Igor — the Ideas agent — is a Bedrock multi-agent collaboration: a Sonnet 4.6 supervisor orchestrator fans out to three Haiku 4.5 sub-agents (Photos, Purchase Links, Research), each with its own action-group Lambda; it also drafts build plans through an async worker, tidies scratchpad notes (Haiku 4.5) and runs two Sonnet 4.6 evaluator checks that feed a deterministic lifecycle gate. Renfield — the Acquisitions enrichment agent — is a single Haiku 4.5 agent that researches a product URL and pre-fills the purchase. All agents operate through the existing API Gateway or async workers — no direct DynamoDB access. Async search_text generation on items and ideas and receipt scanning also run on Bedrock (Claude Haiku 4.5), so all Claude calls go through one AWS-native, IAM-governed path.">
                 <rect x="430" y="282" width="195" height="52" rx="6" fill="#1a1a24" stroke="#a855f7" stroke-width="1.5" class="node-rect"/>
                 <text x="527" y="304" text-anchor="middle" fill="#c084fc" font-size="12" font-weight="600" font-family="Inter, sans-serif">Bedrock</text>
                 <text x="527" y="321" text-anchor="middle" fill="#6b7280" font-size="10" font-family="Inter, sans-serif">Iris · IG · Igor · Renfield</text>
@@ -258,12 +258,12 @@
               </g>
 
               <!-- EVENTS LAYER -->
-              <g class="arch-node" data-id="eventbridge" data-label="EventBridge" data-desc="EventBridge is the backbone of SpookyDecs' event-driven architecture. Subsystems publish domain events (item packed, photo confirmed, idea completed, vendor updated) to EventBridge, which routes them to SQS queues and consumer Lambdas. This decouples subsystems: storage writes to items via EventBridge, finance syncs vendor metadata to items via EventBridge, ideas trigger cost aggregation via EventBridge + SQS.">
+              <g class="arch-node" data-id="eventbridge" data-label="EventBridge" data-desc="EventBridge is the backbone of SpookyDecs' event-driven architecture. Subsystems publish domain events (item packed, photo confirmed, idea completed or ready to complete, vendor updated) to EventBridge, which routes them to SQS queues and consumer Lambdas. This decouples subsystems: storage writes to items via EventBridge, finance syncs vendor metadata to items via EventBridge, ideas trigger cost aggregation via EventBridge + SQS. An EventBridge rule routes the ready-to-complete event to SQS with a dead-letter queue; a consumer posts a Slack card through SNS and AWS Chatbot and schedules a one-off reminder with EventBridge Scheduler (implemented and tested).">
                 <rect x="60" y="460" width="175" height="52" rx="6" fill="#1a1a24" stroke="#374151" stroke-width="1.5" class="node-rect"/>
                 <text x="147" y="482" text-anchor="middle" fill="#e5e7eb" font-size="12" font-weight="600" font-family="Inter, sans-serif">EventBridge</text>
                 <text x="147" y="499" text-anchor="middle" fill="#6b7280" font-size="10" font-family="Inter, sans-serif">Event routing · decoupled subs</text>
               </g>
-              <g class="arch-node" data-id="sqs" data-label="Amazon SQS" data-desc="SQS queues buffer events between EventBridge and consumer Lambdas, providing durability and backpressure. Consumer patterns include: ideas build completion → SQS → finance cost aggregation Lambda; S3 upload events → SQS → image optimization Lambda. The queue acts as a reliability layer — if a consumer Lambda fails, the message is retried automatically.">
+              <g class="arch-node" data-id="sqs" data-label="Amazon SQS" data-desc="SQS queues buffer events between EventBridge and consumer Lambdas, providing durability and backpressure. Consumer patterns include: ideas build completion → SQS → finance cost aggregation Lambda; S3 upload events → SQS → image optimization Lambda. The ideas ready-to-complete queue (with a DLQ) feeds the Slack notifier. The queue acts as a reliability layer — if a consumer Lambda fails, the message is retried automatically.">
                 <rect x="255" y="460" width="175" height="52" rx="6" fill="#1a1a24" stroke="#374151" stroke-width="1.5" class="node-rect"/>
                 <text x="342" y="482" text-anchor="middle" fill="#e5e7eb" font-size="12" font-weight="600" font-family="Inter, sans-serif">SQS</text>
                 <text x="342" y="499" text-anchor="middle" fill="#6b7280" font-size="10" font-family="Inter, sans-serif">Event buffering · retry durability</text>
@@ -303,13 +303,13 @@
     <div class="max-w-5xl mx-auto">
       <div class="section-label">Infrastructure</div>
       <h2 class="section-title">AWS Services</h2>
-      <p class="section-subtitle">12 services spanning compute, storage, networking, security, and AI.</p>
+      <p class="section-subtitle">14 services spanning compute, storage, networking, messaging, security, and AI.</p>
       <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4 mt-12">
 
         <div class="service-card">
           <img src="assets/aws-icons/awslambda.svg" class="service-icon si-icon" alt="Lambda"/>
           <span class="service-name">Lambda</span>
-          <span class="service-detail">15+ functions</span>
+          <span class="service-detail">60+ functions</span>
         </div>
         <div class="service-card">
           <img src="assets/aws-icons/amazondynamodb.svg" class="service-icon si-icon" alt="DynamoDB"/>
@@ -339,7 +339,7 @@
         <div class="service-card">
           <img src="assets/aws-icons/eventbridge.svg" class="service-icon si-icon" alt="EventBridge"/>
           <span class="service-name">EventBridge</span>
-          <span class="service-detail">Event routing</span>
+          <span class="service-detail">Routing · Scheduler</span>
         </div>
         <div class="service-card">
           <img src="assets/aws-icons/amazonsqs.svg" class="service-icon si-icon" alt="SQS"/>
@@ -365,6 +365,14 @@
           <img src="assets/aws-icons/awsiam.svg" class="service-icon si-icon" alt="IAM"/>
           <span class="service-name">IAM</span>
           <span class="service-detail">Least-privilege</span>
+        </div>
+        <div class="service-card">
+          <span class="service-name">SNS</span>
+          <span class="service-detail">Notifications</span>
+        </div>
+        <div class="service-card">
+          <span class="service-name">Chatbot</span>
+          <span class="service-detail">Slack delivery</span>
         </div>
 
       </div>
@@ -440,10 +448,11 @@
               </div>
             </div>
 
-            <div class="sub-card" data-services="EventBridge, SQS, Bedrock (Haiku)" data-desc="Tracks a decoration concept from first idea through a finished build. When a build completes, its costs are aggregated into Finance automatically over the event bus — no manual re-entry between the two subsystems.">
+            <div class="sub-card" data-services="DynamoDB, EventBridge, SQS, SNS, EventBridge Scheduler, Bedrock (Sonnet + Haiku)" data-desc="Takes a decoration concept through a five-stage lifecycle — Idea, Planning, Building, Built, Passed — around one shared plan model. AI drafts and tidies the plan, but a server-side gate decides whether an idea may enter Planning: description and steps checks must pass, and the model's verdict is advisory input to that rule, never the rule itself. Stale ideas surface in a periodic review. When every build step is done, an event drives a Slack notification and a single follow-up reminder (implemented and tested). Completed builds still aggregate their costs into Finance automatically over the event bus.">
               <div class="sub-header">
                 <span class="sub-icon">💡</span>
                 <span class="sub-name">Ideas</span>
+                <span class="sub-badge sub-badge-ai">AI</span>
               </div>
             </div>
 
@@ -510,17 +519,21 @@
     <div class="max-w-5xl mx-auto">
       <div class="section-label">Intelligence</div>
       <h2 class="section-title">AI Features</h2>
-      <p class="section-subtitle">Three AI models, seven distinct integration patterns — including single-agent and multi-agent Bedrock fan-outs — and zero ML infrastructure to manage.</p>
+      <p class="section-subtitle">Multiple Claude models and several distinct integration patterns — single- and multi-agent Bedrock fan-outs, tool loops, and LLM evaluators behind deterministic gates — with zero ML infrastructure to manage.</p>
       <div class="grid md:grid-cols-2 gap-6 mt-12">
 
         <div class="ai-card">
-          <div class="ai-badge">Sonnet 4.6 + Haiku 4.5 · Bedrock Multi-Agent</div>
-          <h3 class="ai-title">Igor — Ideas Enrichment Agent</h3>
-          <p class="ai-desc">A Bedrock <strong class="text-gray-300">supervisor fan-out</strong>: a Claude Sonnet 4.6 orchestrator dispatches three Haiku 4.5 sub-agents in parallel — Photos, Purchase Links, and Research — each backed by its own action-group Lambda calling external search. Because a full fan-out exceeds API Gateway's 29s limit, an async worker invokes the agent, normalizes the prose-wrapped JSON into a namespaced <code class="text-purple-400 text-xs">agent_enrichment</code> record, and the idea detail page polls for per-sub-agent progress — rendering photo galleries, retailer-badged purchase links, a materials checklist, and step-by-step build instructions. Partial results render gracefully when a sub-agent comes back empty.</p>
+          <div class="ai-badge">Sonnet 4.6 + Haiku 4.5 · Bedrock Multi-Agent + Evaluators</div>
+          <h3 class="ai-title">Igor — Ideas Planning and Enrichment Agent</h3>
+          <p class="ai-desc">A Bedrock <strong class="text-gray-300">supervisor fan-out</strong>: a Claude Sonnet 4.6 orchestrator dispatches three Haiku 4.5 sub-agents in parallel — Photos, Purchase Links, and Research — each backed by its own action-group Lambda calling external search. Because a full fan-out exceeds API Gateway's 29s limit, an async worker invokes the agent, normalizes the prose-wrapped JSON into a namespaced <code class="text-purple-400 text-xs">agent_enrichment</code> record, and the idea detail page polls for per-sub-agent progress — rendering photo galleries, retailer-badged purchase links, a materials checklist, and step-by-step build instructions. Partial results render gracefully when a sub-agent comes back empty. Igor also plans: an async worker drafts a build plan as reviewable proposals (nothing is applied until accepted), a Haiku "Tidy up" pass cleans a scratchpad into proposals, and two Sonnet evaluators — a description check and a steps check — grade the idea. Their output feeds a deterministic gate on the Idea-to-Planning transition, and each model is chosen per purpose from labelled eval sets with recorded pass rates rather than by default.</p>
           <div class="ai-tools">
             <span class="ai-tool">image_search</span>
             <span class="ai-tool">purchase_links</span>
             <span class="ai-tool">research</span>
+            <span class="ai-tool">draft_plan</span>
+            <span class="ai-tool">tidy</span>
+            <span class="ai-tool">description_check</span>
+            <span class="ai-tool">steps_check</span>
           </div>
         </div>
 
@@ -693,6 +706,12 @@
           <div class="highlight-icon">🎭</div>
           <h4 class="highlight-title">Browser-Driven E2E Testing</h4>
           <p class="highlight-desc">Playwright drives a real browser end-to-end through the Deployments builder → staging → declare and wire → teardown flow, with authentication established programmatically instead of a manual cookie paste — the first browser-level test in the fleet, laying the pattern for other subs to adopt.</p>
+        </div>
+
+        <div class="highlight-card">
+          <div class="highlight-icon">🧭</div>
+          <h4 class="highlight-title">LLM Evaluators Behind Deterministic Gates</h4>
+          <p class="highlight-desc">Ideas move through a five-stage lifecycle where AI grades the plan but code owns the decision: description and steps checks feed a server-side gate on the transition into Planning. Each model is picked per purpose from labelled eval sets with recorded pass rates, model ids live in config, every call logs attempt, outcome and latency, and there are no silent retries. A completed build triggers an event-driven Slack notification plus one scheduled reminder, delivered exactly once — implemented and tested. The lifecycle change shipped with a status migration that previews first, applies only against the previewed hash, and takes a table backup beforehand.</p>
         </div>
 
       </div>
