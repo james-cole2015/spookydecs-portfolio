@@ -29,6 +29,7 @@ jobs:
     with:
       sub: tracker
       deploy_env: dev
+      target_filter: legacy
       build_command: 'npm ci && npm run build -w @spookydecs/ui && npm run build:tracker'
       build_workdir: '.'
       artifact_dir: dist
