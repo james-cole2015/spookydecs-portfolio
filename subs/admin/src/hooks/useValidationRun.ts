@@ -2,16 +2,17 @@
  * Hooks for the Run Validation panel (#679).
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { isDemoEnv, useAuth } from '@spookydecs/ui';
+import { isDemoEnv, useAuth, useConfig } from '@spookydecs/ui';
 import { ValidationApiError, getRun, startRun } from '../api/validationApi';
 import { isRunnerAvailable, isTerminal, pollDelayMs, resolveEnvironment, type RunDetail } from '../lib/validationRunModel';
 
 /** true only on dev and never in demo (the backend enforces the same rule). */
 export function useRunnerAvailable(): boolean {
   const auth = useAuth();
+  const { ENV } = useConfig();
   return useMemo(
-    () => isRunnerAvailable(resolveEnvironment(auth.claims?.['custom:env'], window.location.hostname), isDemoEnv()),
-    [auth.claims],
+    () => isRunnerAvailable(resolveEnvironment(auth.claims?.['custom:env'], ENV), isDemoEnv()),
+    [auth.claims, ENV],
   );
 }
 

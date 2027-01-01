@@ -65,12 +65,13 @@ describe('validationRunModel', () => {
     expect(isRunnerAvailable('dev', true)).toBe(false);
   });
 
-  it('resolves the environment from the claim, else the hostname', () => {
-    expect(resolveEnvironment('dev', 'admin.spookydecs.com')).toBe('dev');
-    expect(resolveEnvironment(undefined, 'dev-admin.spookydecs.com')).toBe('dev');
-    expect(resolveEnvironment(undefined, 'admin.spookydecs.com')).toBe('prod');
-    expect(resolveEnvironment(undefined, 'localhost')).toBe('dev');
-    expect(resolveEnvironment('prod', 'localhost')).toBe('prod');
+  it('resolves the environment from the claim, else the config ENV', () => {
+    expect(resolveEnvironment('dev', 'prod')).toBe('dev');
+    expect(resolveEnvironment(undefined, 'dev')).toBe('dev');
+    expect(resolveEnvironment(undefined, 'demo')).toBe('demo');
+    expect(resolveEnvironment(undefined, undefined)).toBe('prod');
+    expect(resolveEnvironment(undefined, '')).toBe('prod');
+    expect(resolveEnvironment('prod', 'dev')).toBe('prod');
   });
 
   it('finds the latest run that included a sub', () => {

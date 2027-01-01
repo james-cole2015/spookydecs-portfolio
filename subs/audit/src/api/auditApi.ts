@@ -5,22 +5,19 @@
  * (SpookyConfig.get() is cached, and ConfigProvider warms it at boot) — the same
  * pattern as storage's storageApi.ts. Preserves the vanilla behaviors exactly:
  * Cookie auth via buildHeaders(), 401 -> redirectToLogin(), the `result.data ||
- * result` unwrap, and `environment` derived from the runtime stage (not a filter).
+ * result` unwrap, and `environment` taken from the loaded config's ENV (not a filter).
  */
+import { getLoadedEnv } from '@spookydecs/ui';
 import { DEFAULT_PAGE_SIZE } from '../lib/format';
 import type { AuditRecord, EntityType, Operation, RecordsPage } from '../types/audit';
 import { ENTITY_TYPES } from '../lib/format';
 
-/**
- * `getStage()` is a real method on the api-config.js CDN global but is not part
- * of the shared @spookydecs/ui ambient type (which only declares `get()`). Read
- * it through a local typed view so the sub consumes the library as-is without
- * editing the shared globals.
- */
+/** The loaded config's ENV, for synchronous callers (e.g. the export filename). */
 function getEnvironment(): string {
-  const cfg = window.SpookyConfig as unknown as { getStage?: () => string };
-  return cfg.getStage?.() ?? '';
+  return getLoadedEnv() ?? '';
 }
+
+type Query = Record<string, string | number | null | undefined>;
 
 function buildQuery(params: Record<string, string | number | null | undefined>): string {
   const pairs = Object.entries(params).filter(([, v]) => v !== null && v !== undefined && v !== '');
@@ -28,9 +25,9 @@ function buildQuery(params: Record<string, string | number | null | undefined>):
   return '?' + pairs.map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`).join('&');
 }
 
-async function request<T>(path: string, params: Record<string, string | number | null | undefined> = {}): Promise<T> {
-  const { API_ENDPOINT } = await window.SpookyConfig.get();
-  const url = `${API_ENDPOINT}${path}${buildQuery(params)}`;
+async function request<T>(path: string, params: (env: string) => Query): Promise<T> {
+  const { API_ENDPOINT, ENV } = await window.SpookyConfig.get();
+  const url = `${API_ENDPOINT}${path}${buildQuery(params(ENV ?? ''))}`;
   const headers = window.SpookyAuth ? window.SpookyAuth.buildHeaders() : {};
   const response = await fetch(url, { headers });
   if (response.status === 401) {
@@ -58,13 +55,13 @@ export async function getRecords({
   nextToken,
   limit = DEFAULT_PAGE_SIZE,
 }: GetRecordsArgs = {}): Promise<RecordsPage> {
-  const page = await request<RecordsPage>('/audit/records', {
+  const page = await request<RecordsPage>('/audit/records', (environment) => ({
     entityType,
     operation,
-    environment: getEnvironment(),
+    environment,
     nextToken,
     limit,
-  });
+  }));
   return { records: page.records || [], nextToken: page.nextToken || null };
 }
 
@@ -93,13 +90,13 @@ export async function getAllRecordsForExport({
   const records: AuditRecord[] = [];
   let token: string | null = null;
   do {
-    const page: RecordsPage = await request<RecordsPage>('/audit/records', {
+    const page: RecordsPage = await request<RecordsPage>('/audit/records', (environment) => ({
       entityType,
       operation,
-      environment: getEnvironment(),
+      environment,
       nextToken: token,
       limit: 100,
-    });
+    }));
     records.push(...(page.records || []));
     token = page.nextToken || null;
   } while (token);

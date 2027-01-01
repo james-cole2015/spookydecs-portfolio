@@ -5,19 +5,7 @@ import { Plus } from 'lucide-react';
 import { Breadcrumbs, PageHeader, Typography, useConfig } from '@spookydecs/ui';
 import { getItemCosts } from '../api/financeApi';
 import { formatDate, type CostRecord } from '../config/financeConfig';
-
-// Resolve the items-admin sub URL for the current environment. finance and items
-// share the same subdomain prefix (dev-/demo-/none), so derive items from the
-// finance hostname; honor a config-provided ITEMS_ADMIN override if present, and
-// fall back to dev for localhost. (#333 — fixes the previously hardcoded dev URL.)
-function resolveItemsAdminUrl(override?: unknown): string {
-  if (typeof override === 'string' && override) return override.replace(/\/$/, '');
-  const host = window.location.hostname;
-  if (host.includes('localhost')) return 'https://dev-items.spookydecs.com';
-  if (host.startsWith('dev-')) return 'https://dev-items.spookydecs.com';
-  if (host.startsWith('demo-')) return 'https://demo-items.spookydecs.com';
-  return 'https://items.spookydecs.com';
-}
+import { itemsAdminUrl } from '../lib/itemsAdminUrl';
 
 const COST_TYPE_LABELS: Record<string, string> = {
   acquisition: 'Purchase',
@@ -58,6 +46,7 @@ export default function ItemCostsPage() {
   const { itemId: routeId } = useParams<{ itemId: string }>();
   const navigate = useNavigate();
   const config = useConfig();
+  const itemsUrl = itemsAdminUrl(config.ITEMS_ADMIN);
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -145,11 +134,11 @@ export default function ItemCostsPage() {
             <Button color="primary" startContent={<Plus size={16} />} onPress={() => navigate(`/new?item_id=${itemId}`)}>
               Add New Cost
             </Button>
-            {itemDetails && (
+            {itemDetails && itemsUrl && (
               <Button
                 variant="flat"
                 onPress={() => {
-                  window.location.href = `${resolveItemsAdminUrl(config.ITEMS_ADMIN)}/${encodeURIComponent(itemId)}`;
+                  window.location.href = `${itemsUrl}/${encodeURIComponent(itemId)}`;
                 }}
               >
                 View Item Details →
