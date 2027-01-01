@@ -9,12 +9,23 @@
 export interface SpookyConfigValues {
   API_ENDPOINT: string;
   AUTH_URL: string;
+  ENV?: string;
+  AUTH_COOKIE_NAME?: string;
+  AUTH_COOKIE_DOMAIN?: string;
+  ADMIN_URL?: string;
+  ITEMS_ADMIN?: string;
   [key: string]: unknown;
 }
 
 export interface SpookyConfigGlobal {
   /** Resolves the runtime config (cached after first call). */
   get(): Promise<SpookyConfigValues>;
+  getEndpoint(): Promise<string>;
+  getStage(): string;
+  /** Newer CDN versions only: the loaded config or null. */
+  peek?(): SpookyConfigValues | null;
+  /** Newer CDN versions only: where the config came from. */
+  source?(): 'relative' | 'legacy' | null;
 }
 
 export interface SpookyTokenClaims {
@@ -35,6 +46,11 @@ export interface SpookyAuthGlobal {
   hasMinRole(required: SpookyRole): boolean;
   hasEnvAccess(): boolean;
   enforceEnvAccess(): boolean;
+  endDemoSession(reason?: string): void;
+  /** Newer CDN versions only (the CDN version is independent of this package). */
+  cookieName?(): string;
+  cookieDomain?(): string | null;
+  clearAuthCookie?(opts?: { secure?: boolean }): void;
 }
 
 declare global {

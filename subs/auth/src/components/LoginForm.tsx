@@ -1,12 +1,13 @@
 import { useState, type FormEvent } from 'react';
 import { Button, Input } from '@heroui/react';
 import { AlertCircle, Eye, EyeOff } from 'lucide-react';
-import { useConfig, Wordmark } from '@spookydecs/ui';
+import { authCookieSettings, useConfig, Wordmark } from '@spookydecs/ui';
 import { login } from '../lib/login';
-import { safeRedirect } from '../lib/redirect';
+import { DEFAULT_REDIRECT, safeRedirect } from '../lib/redirect';
 
 export function LoginForm() {
-  const { API_ENDPOINT } = useConfig();
+  const config = useConfig();
+  const { API_ENDPOINT } = config;
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPw, setShowPw] = useState(false);
@@ -26,9 +27,11 @@ export function LoginForm() {
     }
     setLoading(true);
     try {
-      await login(API_ENDPOINT, username.trim(), password);
+      await login(API_ENDPOINT, username.trim(), password, authCookieSettings(config));
       // Validate again immediately before navigating.
-      window.location.assign(safeRedirect(new URLSearchParams(location.search).get('redirect')));
+      window.location.assign(
+        safeRedirect(new URLSearchParams(location.search).get('redirect'), location.hostname, config.ADMIN_URL || DEFAULT_REDIRECT),
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Login failed');
       setLoading(false);

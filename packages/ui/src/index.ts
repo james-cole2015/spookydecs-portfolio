@@ -1,5 +1,13 @@
 export type { SpookyConfigValues, SpookyConfigGlobal, SpookyTokenClaims, SpookyRole, SpookyAuthGlobal } from './types/spooky-globals';
 export { ConfigProvider, useConfig } from './providers/ConfigProvider';
+export {
+  authCookieSettings,
+  buildClearAuthCookie,
+  DEFAULT_AUTH_COOKIE_NAME,
+  DEFAULT_AUTH_COOKIE_DOMAIN,
+} from './lib/authCookie';
+export type { AuthCookieSettings } from './lib/authCookie';
+export { getLoadedEnv } from './lib/environment';
 export { useAuth } from './hooks/useAuth';
 export type { UseAuth } from './hooks/useAuth';
 export { useToast } from './hooks/useToast';

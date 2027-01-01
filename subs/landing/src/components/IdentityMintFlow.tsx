@@ -5,8 +5,9 @@
  *   1. Generate → POST {API_ENDPOINT}/demo/session (public, unauthenticated) mints a
  *      throwaway Cognito user (DCC-themed username + random permanent password,
  *      env:demo + role:admin) and returns the plaintext creds to copy.
- *   2. Enter → a plain link to the genuine auth.spookydecs.com login (redirect to
- *      demo-admin). The visitor pastes the creds and logs in through real Cognito.
+ *   2. Enter → a plain link to the genuine login on the environment's login host
+ *      (config AUTH_URL), redirecting to admin. The visitor pastes the creds and
+ *      logs in through real Cognito.
  *
  * Showcasing the real auth flow is a deliberate portfolio plus. Enter stays disabled
  * until Generate succeeds, so the visitor always has creds in hand before they go.
@@ -23,7 +24,7 @@ import { AlertTriangle, ArrowRight, Dices, Loader2 } from 'lucide-react';
 import { useConfig } from '@spookydecs/ui';
 import { useSeason } from '../season/SeasonProvider';
 import { SEASON_COPY } from '../season/seasons';
-import { ENTER_DEMO_URL, MINT_SESSION_PATH } from '../config/landingConfig';
+import { enterDemoUrl, MINT_SESSION_PATH } from '../config/landingConfig';
 
 interface MintedIdentity {
   username: string;
@@ -46,7 +47,8 @@ function formatCountdown(seconds: number): string {
 }
 
 export function IdentityMintFlow() {
-  const { API_ENDPOINT } = useConfig();
+  const config = useConfig();
+  const { API_ENDPOINT } = config;
   const { season } = useSeason();
   const copy = SEASON_COPY[season];
 
@@ -178,7 +180,7 @@ export function IdentityMintFlow() {
           <span className="inline-flex">
             <Button
               as={identity ? 'a' : 'button'}
-              href={identity ? ENTER_DEMO_URL : undefined}
+              href={identity ? enterDemoUrl(config) : undefined}
               target={identity ? '_blank' : undefined}
               rel={identity ? 'noopener noreferrer' : undefined}
               isDisabled={!identity}

@@ -8,6 +8,7 @@ import { AlertTriangle, CheckCircle2, MinusCircle, XCircle } from 'lucide-react'
 import { useAuth, useConfig } from '@spookydecs/ui';
 import { VALIDATION_SUBS, findValidationSub } from '../config/validationRegistry';
 import { createGetOnlyFetch, runReadiness, summarize, type Outcome, type ReadinessReport, type Verdict } from '../lib/readinessRunner';
+import { resolveEnvironment } from '../lib/validationRunModel';
 
 const VERDICT_COLOR: Record<Verdict, 'success' | 'warning' | 'danger'> = {
   Ready: 'success',
@@ -26,7 +27,7 @@ function OutcomeIcon({ outcome }: { outcome: Outcome }) {
 }
 
 export default function ReadinessCheck() {
-  const { API_ENDPOINT } = useConfig();
+  const { API_ENDPOINT, ENV } = useConfig();
   const auth = useAuth();
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -37,11 +38,7 @@ export default function ReadinessCheck() {
 
   useEffect(() => () => abortRef.current?.abort(), []);
 
-  const environment = useMemo(() => {
-    const claim = auth.claims?.['custom:env'];
-    if (claim) return String(claim);
-    return window.location.hostname.startsWith('dev-') ? 'dev' : 'prod';
-  }, [auth.claims]);
+  const environment = useMemo(() => resolveEnvironment(auth.claims?.['custom:env'], ENV), [auth.claims, ENV]);
 
   const run = async () => {
     const controller = new AbortController();

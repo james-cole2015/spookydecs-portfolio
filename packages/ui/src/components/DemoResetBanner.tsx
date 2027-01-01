@@ -16,22 +16,9 @@
 import { useEffect, useState } from 'react';
 import { Siren } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
+import { isDemoEnv } from '../lib/environment';
 
-/**
- * True only when running in the demo environment. Primary signal: demo subs are
- * served from `demo-{sub}.spookydecs.com`, so the hostname carries a `demo-`
- * prefix. Secondary (post-login) fall-through: the JWT `custom:env` claim.
- */
-export function isDemoEnv(): boolean {
-  if (typeof window !== 'undefined' && window.location.hostname.startsWith('demo-')) {
-    return true;
-  }
-  try {
-    return window.SpookyAuth?.getTokenClaims?.()?.['custom:env'] === 'demo';
-  } catch {
-    return false;
-  }
-}
+export { isDemoEnv };
 
 /** The next Sunday 03:00 UTC strictly after `now`. Pure; UTC-only math. */
 export function nextDemoReset(now: Date = new Date()): Date {

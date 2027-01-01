@@ -5,6 +5,7 @@
  */
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { Spinner } from '@heroui/react';
+import { setLoadedConfig } from '../lib/environment';
 import type { SpookyConfigValues } from '../types/spooky-globals';
 
 const ConfigContext = createContext<SpookyConfigValues | null>(null);
@@ -17,6 +18,7 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
     let active = true;
     window.SpookyConfig.get()
       .then((c) => {
+        setLoadedConfig(c);
         if (active) setConfig(c);
       })
       .catch((e) => {
