@@ -10,12 +10,16 @@
 export const DEMO_ADMIN_URL = 'https://demo-admin.spookydecs.com';
 
 /**
- * Primary "Enter the demo" destination (#365): the genuine Cognito login at
- * auth.spookydecs.com, which redirects to demo-admin after sign-in. The visitor
- * mints a throwaway identity in-page (Generate), then pastes those creds here.
- * Showcasing the real auth is a deliberate portfolio plus, not friction.
+ * Primary "Enter the demo" destination (#365): the genuine Cognito login on the
+ * environment's login host (config AUTH_URL), which redirects to the admin
+ * console (config ADMIN_URL) after sign-in. The visitor mints a throwaway identity
+ * in-page (Generate), then pastes those creds there. Showcasing the real auth is a
+ * deliberate portfolio plus, not friction.
  */
-export const ENTER_DEMO_URL = `https://auth.spookydecs.com/?redirect=${encodeURIComponent(DEMO_ADMIN_URL)}`;
+export function enterDemoUrl(c: { AUTH_URL: string; ADMIN_URL?: unknown }): string {
+  const admin = typeof c.ADMIN_URL === 'string' && c.ADMIN_URL ? c.ADMIN_URL : DEMO_ADMIN_URL;
+  return `${c.AUTH_URL.replace(/\/$/, '')}/?redirect=${encodeURIComponent(admin)}`;
+}
 
 /**
  * Path appended to `API_ENDPOINT` (from SpookyConfig) for the ephemeral demo-user
