@@ -1,5 +1,11 @@
 /** Login request + cookie write. Framework-agnostic (no React). */
 
+/** Resolved cookie name and domain (CD4); the caller derives them from config. */
+interface CookieTarget {
+  name: string;
+  domain: string | null;
+}
+
 export class LoginError extends Error {}
 
 interface TokenBody {
@@ -7,7 +13,12 @@ interface TokenBody {
   expiresIn?: number;
 }
 
-export async function login(apiEndpoint: string, username: string, password: string): Promise<void> {
+export async function login(
+  apiEndpoint: string,
+  username: string,
+  password: string,
+  cookie: CookieTarget,
+): Promise<void> {
   let res: Response;
   try {
     res = await fetch(`${apiEndpoint}/auth`, {
@@ -36,8 +47,7 @@ export async function login(apiEndpoint: string, username: string, password: str
   if (!t.idToken) throw new LoginError('Login failed');
 
   const expires = new Date(Date.now() + (t.expiresIn || 3600) * 1000);
-  // Cookie contract (unchanged): domain=.spookydecs.com is rejected on localhost,
-  // so omit it there; every other host gets the byte-identical original string.
-  const domain = location.hostname === 'localhost' ? '' : 'domain=.spookydecs.com; ';
-  document.cookie = `spookydecs_auth=${t.idToken}; ${domain}path=/; expires=${expires.toUTCString()}; secure; samesite=lax`;
+  // Cookie contract (CD4): no domain attribute on localhost (browsers reject it).
+  const domain = cookie.domain ? `domain=${cookie.domain}; ` : '';
+  document.cookie = `${cookie.name}=${t.idToken}; ${domain}path=/; expires=${expires.toUTCString()}; secure; samesite=lax`;
 }

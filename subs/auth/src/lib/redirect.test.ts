@@ -22,3 +22,14 @@ const cases: [string, string | null, string, string][] = [
 for (const [name, raw, host, want] of cases) {
   test(name, () => expect(safeRedirect(raw, host)).toBe(want));
 }
+
+test('no redirect parameter returns the config ADMIN_URL fallback', () => {
+  const admin = 'https://admin.spookydecs.com';
+  expect(safeRedirect(null, 'auth.spookydecs.com', admin)).toBe(admin);
+});
+test('every rejection uses the fallback', () => {
+  const fb = 'https://dev-admin.spookydecs.com';
+  for (const raw of [null, '', '/x', 'https://evil.example', 'https://u:p@admin.spookydecs.com']) {
+    expect(safeRedirect(raw, 'auth.spookydecs.com', fb)).toBe(fb);
+  }
+});
