@@ -32,6 +32,14 @@
  * CDN URLs and dev still works against the deployed CDN. Same escape hatch via
  * SPOOKY_CDN_LOCAL=0 (offline, or to deliberately test against the deployed CDN).
  *
+ * Config path (#989): every module-built distribution serves the environment's
+ * config at the same-origin path `/spooky-config`. The plugin answers it locally
+ * the same way, independent of the components mirror: GET/HEAD on the exact path
+ * is fetched from SPOOKY_CONFIG_TARGET (or opts.configTarget, default: the dev
+ * stage config route), passing status, content-type and body through; a target
+ * failure is 502 text/plain; any other `/spooky-config*` path is 404; other
+ * methods are 403. SPOOKY_CONFIG_PROXY=0 disables it.
+ *
  * Plain .js (not built through Vite), package-root, mirroring tailwind-preset.js:
  * it's a build-time toolchain helper, not part of the React surface, and runs
  * directly under Node.
@@ -54,10 +62,57 @@ const MIME = {
   '.json': 'application/json',
 };
 
+const CONFIG_PATH = '/spooky-config';
+const DEFAULT_CONFIG_TARGET =
+  'https://miinu7boec.execute-api.us-east-2.amazonaws.com/dev/admin/config';
+
+/**
+ * Classify a request URL against the config path.
+ * null: unrelated. exact: false: a `/spooky-config*` path that is not served.
+ */
+export function matchConfigPath(url) {
+  const cut = url.indexOf('?');
+  const path = cut === -1 ? url : url.slice(0, cut);
+  if (path === CONFIG_PATH) return { exact: true, query: cut === -1 ? '' : url.slice(cut + 1) };
+  if (path.startsWith(CONFIG_PATH)) return { exact: false };
+  return null;
+}
+
+function sendText(res, status, message) {
+  res.statusCode = status;
+  res.setHeader('Content-Type', 'text/plain');
+  res.end(message);
+}
+
+function configProxy(target) {
+  return async (req, res, next) => {
+    const match = matchConfigPath(req.url || '');
+    if (!match) return next();
+    if (!match.exact) return sendText(res, 404, '[cdn-dev] not found');
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      return sendText(res, 403, '[cdn-dev] method not allowed');
+    }
+    try {
+      const url = match.query ? `${target}?${match.query}` : target;
+      const upstream = await fetch(url, { method: req.method });
+      const body = Buffer.from(await upstream.arrayBuffer());
+      res.statusCode = upstream.status;
+      const type = upstream.headers.get('content-type');
+      if (type) res.setHeader('Content-Type', type);
+      res.end(body);
+    } catch (e) {
+      console.warn(`[cdn-dev] ${CONFIG_PATH} target failed: ${e.cause?.message || e.message}`);
+      sendText(res, 502, '[cdn-dev] config target unreachable');
+    }
+  };
+}
+
 /**
  * @param {object} [opts]
  * @param {string} [opts.componentsDir] Absolute path to the components/ dir.
  *   Defaults to the sibling configs-spookydecs/components.
+ * @param {string} [opts.configTarget] URL that answers `/spooky-config`.
+ *   SPOOKY_CONFIG_TARGET takes precedence.
  */
 export function spookyCdnDev(opts = {}) {
   const componentsDir = opts.componentsDir || DEFAULT_COMPONENTS_DIR;
@@ -65,12 +120,20 @@ export function spookyCdnDev(opts = {}) {
   // otherwise no-op so index.html keeps the real CDN URLs (graceful degradation).
   const optedOut = process.env.SPOOKY_CDN_LOCAL === '0';
   const active = !optedOut && existsSync(componentsDir);
+  const configProxyOn = process.env.SPOOKY_CONFIG_PROXY !== '0';
+  const configTarget =
+    process.env.SPOOKY_CONFIG_TARGET || opts.configTarget || DEFAULT_CONFIG_TARGET;
 
   return {
     name: 'spooky-cdn-dev',
     apply: 'serve',
 
     configResolved() {
+      console.log(
+        configProxyOn
+          ? `[cdn-dev] ${CONFIG_PATH} -> ${configTarget}`
+          : `[cdn-dev] SPOOKY_CONFIG_PROXY=0 — ${CONFIG_PATH} not proxied.`,
+      );
       if (optedOut) {
         console.log('[cdn-dev] SPOOKY_CDN_LOCAL=0 — using the deployed CDN (plugin disabled).');
       } else if (active) {
@@ -90,6 +153,9 @@ export function spookyCdnDev(opts = {}) {
     },
 
     configureServer(server) {
+      // Independent of the components mirror, so it registers before the guard.
+      if (configProxyOn) server.middlewares.use(configProxy(configTarget));
+
       if (!active) return;
       server.middlewares.use((req, res, next) => {
         if (!req.url || !req.url.startsWith(LOCAL_PREFIX)) return next();

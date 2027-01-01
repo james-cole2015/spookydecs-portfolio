@@ -7,6 +7,9 @@
  * Zero dependencies — Node 18+ (native fetch).
  */
 
+/** Name of the auth cookie the suites seed; override for an environment that renames it. */
+export const AUTH_COOKIE_NAME = process.env.SPOOKY_AUTH_COOKIE_NAME || 'spookydecs_auth';
+
 export const AUTH_URL = 'https://is7zzkvz4f.execute-api.us-east-2.amazonaws.com/dev/auth';
 
 /**
