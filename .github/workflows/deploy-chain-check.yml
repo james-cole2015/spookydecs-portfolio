@@ -1,0 +1,107 @@
+# Self-asserting proof of the CI role chain and its branch scoping (#970).
+#
+# Assumes the tooling role gha-portfolio-<env> by OIDC and chains into
+# app-deploy-frontend in the target account. Each role trusts exactly one
+# branch (dev <- development, prod <- main, demo <- demo). On that branch the
+# run passes only if the chain lands in the right account; on any other ref it
+# passes only if the OIDC assume is denied. Read-only: get-caller-identity only,
+# no S3, CloudFront or SSM.
+#
+#   push touching this file -> env dev
+#   workflow_dispatch       -> env dev | demo | prod
+name: Deploy Chain Check
+
+on:
+  push:
+    paths: ['.github/workflows/deploy-chain-check.yml']
+  workflow_dispatch:
+    inputs:
+      env:
+        description: 'Environment chain to check'
+        required: true
+        type: choice
+        options: [dev, demo, prod]
+        default: dev
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  chain:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Select roles and expectation
+        id: cfg
+        env:
+          CHECK_ENV: ${{ inputs.env || 'dev' }}
+          DR_DEV: ${{ vars.AWS_DEPLOY_ROLE_ARN_DEV }}
+          DR_DEMO: ${{ vars.AWS_DEPLOY_ROLE_ARN_DEMO }}
+          DR_PROD: ${{ vars.AWS_DEPLOY_ROLE_ARN_PROD }}
+          TR_DEV: ${{ vars.AWS_TARGET_ROLE_ARN_DEV }}
+          TR_DEMO: ${{ vars.AWS_TARGET_ROLE_ARN_DEMO }}
+          TR_PROD: ${{ vars.AWS_TARGET_ROLE_ARN_PROD }}
+        run: |
+          case "$CHECK_ENV" in
+            dev)  DR="$DR_DEV";  TR="$TR_DEV";  BRANCH=development; ACCOUNT=602075933758 ;;
+            demo) DR="$DR_DEMO"; TR="$TR_DEMO"; BRANCH=demo;        ACCOUNT=025258800988 ;;
+            prod) DR="$DR_PROD"; TR="$TR_PROD"; BRANCH=main;        ACCOUNT=991544554086 ;;
+            *) echo "::error::unknown env '$CHECK_ENV'"; exit 1 ;;
+          esac
+          # An empty ARN would fail the assume and read as a false "deny".
+          if [[ -z "$DR" || -z "$TR" ]]; then
+            echo "::error::Missing AWS_DEPLOY_ROLE_ARN / AWS_TARGET_ROLE_ARN repo variable for $CHECK_ENV"
+            exit 1
+          fi
+          if [[ "$GITHUB_REF" == "refs/heads/$BRANCH" ]]; then EXPECT=allow; else EXPECT=deny; fi
+          echo "env=$CHECK_ENV ref=$GITHUB_REF expect=$EXPECT"
+          {
+            echo "deploy_role=$DR"
+            echo "target_role=$TR"
+            echo "account=$ACCOUNT"
+            echo "expect=$EXPECT"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Assume tooling role (OIDC)
+        id: oidc
+        continue-on-error: true
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ steps.cfg.outputs.deploy_role }}
+          aws-region: us-east-2
+
+      - name: Chain into the target account
+        id: chain
+        if: steps.cfg.outputs.expect == 'allow' && steps.oidc.outcome == 'success'
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ steps.cfg.outputs.target_role }}
+          role-chaining: true
+          aws-region: us-east-2
+
+      - name: Assert
+        env:
+          EXPECT: ${{ steps.cfg.outputs.expect }}
+          EXPECTED_ACCOUNT: ${{ steps.cfg.outputs.account }}
+          OIDC_OUTCOME: ${{ steps.oidc.outcome }}
+          CHAIN_OUTCOME: ${{ steps.chain.outcome }}
+        run: |
+          if [[ "$EXPECT" == "deny" ]]; then
+            if [[ "$OIDC_OUTCOME" != "failure" ]]; then
+              echo "::error::Expected the OIDC assume to be denied on $GITHUB_REF, outcome was '$OIDC_OUTCOME'"
+              exit 1
+            fi
+            echo "$EXPECT observed: the tooling role refused $GITHUB_REF"
+            exit 0
+          fi
+          if [[ "$OIDC_OUTCOME" != "success" || "$CHAIN_OUTCOME" != "success" ]]; then
+            echo "::error::Expected the chain to succeed (oidc=$OIDC_OUTCOME chain=$CHAIN_OUTCOME)"
+            exit 1
+          fi
+          ACTUAL=$(aws sts get-caller-identity --query Account --output text)
+          echo "Account: $ACTUAL"
+          if [[ "$ACTUAL" != "$EXPECTED_ACCOUNT" ]]; then
+            echo "::error::Expected account $EXPECTED_ACCOUNT, got $ACTUAL"
+            exit 1
+          fi
+          echo "$EXPECT observed: chained into account $ACTUAL"

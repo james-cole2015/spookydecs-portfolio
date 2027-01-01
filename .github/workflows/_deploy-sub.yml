@@ -1,7 +1,14 @@
 # Reusable deploy workflow for a single frontend sub.
 # Called by per-sub caller workflows (e.g. deploy-storage.yml) which pass the
-# sub name + target env. Handles: optional build -> resolve sync source ->
-# OIDC auth -> SSM lookup -> S3 sync -> CloudFront invalidation.
+# sub name + target env. Handles: resolve deploy targets, then per target:
+# optional build -> resolve sync source -> OIDC auth -> SSM lookup -> S3 sync ->
+# CloudFront invalidation.
+#
+# Targets come from the repo variable DEPLOY_TARGETS_<ENV>:
+#   legacy | legacy,account | account   (unset = legacy; anything else fails)
+# legacy  -> AWS_PORTFOLIO_ROLE_ARN (the shared legacy account)
+# account -> AWS_DEPLOY_ROLE_ARN_<ENV> (tooling, OIDC), chained into
+#            AWS_TARGET_ROLE_ARN_<ENV> (the environment's own account)
 #
 # build_command / artifact_dir are optional so this same template serves both
 # vanilla-JS subs (no build, sync the sub root) and built subs once the React
@@ -34,16 +41,85 @@ on:
         required: false
         type: string
         default: ''
+      target_filter:
+        description: 'Optional: all | legacy | account. Intersected with DEPLOY_TARGETS_<ENV>; empty result skips the deploy.'
+        required: false
+        type: string
+        default: 'all'
 
 permissions:
   id-token: write   # required for OIDC
   contents: read    # required for checkout
 
 jobs:
-  deploy:
+  targets:
     runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.r.outputs.matrix }}
+      any: ${{ steps.r.outputs.any }}
+    steps:
+      - name: Resolve deploy targets
+        id: r
+        env:
+          DEPLOY_ENV: ${{ inputs.deploy_env }}
+          FILTER: ${{ inputs.target_filter }}
+          T_DEV: ${{ vars.DEPLOY_TARGETS_DEV }}
+          T_PROD: ${{ vars.DEPLOY_TARGETS_PROD }}
+          T_DEMO: ${{ vars.DEPLOY_TARGETS_DEMO }}
+          DR_DEV: ${{ vars.AWS_DEPLOY_ROLE_ARN_DEV }}
+          DR_PROD: ${{ vars.AWS_DEPLOY_ROLE_ARN_PROD }}
+          DR_DEMO: ${{ vars.AWS_DEPLOY_ROLE_ARN_DEMO }}
+          TR_DEV: ${{ vars.AWS_TARGET_ROLE_ARN_DEV }}
+          TR_PROD: ${{ vars.AWS_TARGET_ROLE_ARN_PROD }}
+          TR_DEMO: ${{ vars.AWS_TARGET_ROLE_ARN_DEMO }}
+        run: |
+          case "$DEPLOY_ENV" in
+            dev)  T="$T_DEV";  DR="$DR_DEV";  TR="$TR_DEV" ;;
+            prod) T="$T_PROD"; DR="$DR_PROD"; TR="$TR_PROD" ;;
+            demo) T="$T_DEMO"; DR="$DR_DEMO"; TR="$TR_DEMO" ;;
+            *) echo "::error::unknown deploy_env '$DEPLOY_ENV'"; exit 1 ;;
+          esac
+          SUFFIX=$(echo "$DEPLOY_ENV" | tr '[:lower:]' '[:upper:]')
+          T="${T:-legacy}"
+          case "$T" in
+            legacy|legacy,account|account) ;;
+            *) echo "::error::DEPLOY_TARGETS_$SUFFIX for $DEPLOY_ENV must be legacy | legacy,account | account (got '$T')"; exit 1 ;;
+          esac
+          case "$FILTER" in
+            all|legacy|account) ;;
+            *) echo "::error::target_filter must be all | legacy | account (got '$FILTER')"; exit 1 ;;
+          esac
+
+          INCLUDE='[]'
+          if [[ ",$T," == *,legacy,* && "$FILTER" != "account" ]]; then
+            INCLUDE=$(jq -c '. + [{target: "legacy"}]' <<< "$INCLUDE")
+          fi
+          if [[ ",$T," == *,account,* && "$FILTER" != "legacy" ]]; then
+            if [[ -z "$DR" ]]; then
+              echo "::error::Missing repo variable AWS_DEPLOY_ROLE_ARN_$SUFFIX (required by DEPLOY_TARGETS_$SUFFIX='$T')"; exit 1
+            fi
+            if [[ -z "$TR" ]]; then
+              echo "::error::Missing repo variable AWS_TARGET_ROLE_ARN_$SUFFIX (required by DEPLOY_TARGETS_$SUFFIX='$T')"; exit 1
+            fi
+            INCLUDE=$(jq -c --arg dr "$DR" --arg tr "$TR" \
+              '. + [{target: "account", deploy_role: $dr, target_role: $tr, account_id: ($tr | split(":")[4])}]' <<< "$INCLUDE")
+          fi
+
+          ANY=$(jq -r 'length > 0' <<< "$INCLUDE")
+          echo "DEPLOY_TARGETS_$SUFFIX=$T target_filter=$FILTER -> $(jq -r 'map(.target) | join(",")' <<< "$INCLUDE") (any=$ANY)"
+          echo "matrix=$(jq -c '{include: .}' <<< "$INCLUDE")" >> "$GITHUB_OUTPUT"
+          echo "any=$ANY" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    name: deploy (${{ matrix.target }})
+    needs: targets
+    if: needs.targets.outputs.any == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.targets.outputs.matrix) }}
     concurrency:
-      group: deploy-${{ inputs.sub }}-${{ inputs.deploy_env }}
+      group: deploy-${{ inputs.sub }}-${{ inputs.deploy_env }}-${{ matrix.target }}
       cancel-in-progress: false
     steps:
       - name: Checkout
@@ -77,10 +153,38 @@ jobs:
           fi
 
       - name: Configure AWS credentials (OIDC)
+        if: matrix.target == 'legacy'
         uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ secrets.AWS_PORTFOLIO_ROLE_ARN }}
           aws-region: us-east-2
+
+      - name: Configure AWS credentials (OIDC into tooling)
+        if: matrix.target == 'account'
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ matrix.deploy_role }}
+          aws-region: us-east-2
+
+      - name: Chain into the target account
+        if: matrix.target == 'account'
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ matrix.target_role }}
+          role-chaining: true
+          aws-region: us-east-2
+
+      - name: Verify target account
+        if: matrix.target == 'account'
+        env:
+          EXPECTED_ACCOUNT: ${{ matrix.account_id }}
+        run: |
+          ACTUAL=$(aws sts get-caller-identity --query Account --output text)
+          echo "Account: $ACTUAL"
+          if [[ "$ACTUAL" != "$EXPECTED_ACCOUNT" ]]; then
+            echo "::error::Expected account $EXPECTED_ACCOUNT, got $ACTUAL"
+            exit 1
+          fi
 
       - name: Fetch deploy config from SSM
         id: ssm
