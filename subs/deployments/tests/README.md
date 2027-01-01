@@ -8,7 +8,7 @@ and cross-zone guards), then restores everything it touched. Sessions were retir
 Run it ~2 weeks before each setup weekend:
 
 ```bash
-export SD_TOKEN='<spookydecs_auth cookie value>'
+export SD_TOKEN='<auth cookie value>'
 node tests/preseason/lifecycle.e2e.mjs --season Halloween   # or Christmas
 ```
 

@@ -15,6 +15,7 @@
  * deleted through DELETE /deployments/{id} — the API is the only cleanup path (#551).
  */
 import { spawnSync } from 'node:child_process';
+import { AUTH_COOKIE_NAME } from '../../../_e2e/shared/auth.mjs';
 
 // ---------------------------------------------------------------------------
 // Config
@@ -431,7 +432,7 @@ function receptacleEntry(portsData, zoneCode) {
 // ---------------------------------------------------------------------------
 
 async function main() {
-  if (!TOKEN) die('SD_TOKEN is not set. Copy the `spookydecs_auth` cookie value from devtools.');
+  if (!TOKEN) die(`SD_TOKEN is not set. Copy the \`${AUTH_COOKIE_NAME}\` cookie value from devtools.`);
 
   if (ARGS.conformance) {
     const ok = await runConformance();

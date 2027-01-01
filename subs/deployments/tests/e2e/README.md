@@ -20,7 +20,7 @@ must be in the Cognito `admin` group.
 
 No manual cookie paste, no UI login form driven — `global-setup.ts` logs into Cognito the
 same way the dev server's `autoAuthPlugin` does and seeds a `storageState` with the real
-`spookydecs_auth` cookie the app reads.
+auth cookie (`AUTH_COOKIE_NAME`) the app reads.
 
 Every run writes `reports/report.md` — a per-step pass/fail table + duration, plus a
 one-line pointer to any failure screenshot/trace. Ephemeral, like `test-results/`: gitignored,

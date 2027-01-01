@@ -19,7 +19,7 @@ the item lookup.
 
 No manual cookie paste, no UI login form driven — `global-setup.ts` logs into Cognito
 the same way the dev server's `autoAuthPlugin` does and seeds a `storageState` with the
-real `spookydecs_auth` cookie the app reads.
+real auth cookie (`AUTH_COOKIE_NAME`) the app reads.
 
 Every run writes `reports/report.md` — a per-step pass/fail table + duration. Ephemeral,
 like `test-results/`: gitignored, regenerated each run — copy anything worth keeping into

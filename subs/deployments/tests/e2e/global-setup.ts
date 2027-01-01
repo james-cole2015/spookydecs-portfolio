@@ -1,7 +1,7 @@
 import { chromium } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
-import { fetchIdToken } from '../../../_e2e/shared/auth.mjs';
+import { AUTH_COOKIE_NAME, fetchIdToken } from '../../../_e2e/shared/auth.mjs';
 import { loadEnvLocal } from '../../../_e2e/shared/env.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -10,7 +10,7 @@ export const STORAGE_STATE_PATH = resolve(here, '.auth/dev.json');
 /**
  * Programmatic auth (#554 AC2) — no UI login form is driven and no manual cookie
  * paste is needed. Logs into Cognito the same way vite.config.ts's autoAuthPlugin
- * does, then seeds a storageState with the real `spookydecs_auth` cookie the app
+ * does, then seeds a storageState with the real auth cookie (`AUTH_COOKIE_NAME`) the app
  * reads via window.SpookyAuth.buildHeaders(). Every spec loads this storageState.
  */
 export default async function globalSetup() {
@@ -24,7 +24,7 @@ export default async function globalSetup() {
   const browser = await chromium.launch();
   const context = await browser.newContext();
   await context.addCookies([
-    { name: 'spookydecs_auth', value: idToken, domain: 'localhost', path: '/' },
+    { name: AUTH_COOKIE_NAME, value: idToken, domain: 'localhost', path: '/' },
   ]);
   await context.storageState({ path: STORAGE_STATE_PATH });
   await browser.close();
