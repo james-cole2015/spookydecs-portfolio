@@ -48,6 +48,7 @@ import {
 import { useState } from 'react';
 import { useConfig } from '../providers/ConfigProvider';
 import { useAuth } from '../hooks/useAuth';
+import { authCookieSettings, buildClearAuthCookie } from '../lib/authCookie';
 import { ThemeSwitch } from './ThemeSwitch';
 import { DemoResetBanner } from './DemoResetBanner';
 import { roleChipColor } from './chips';
@@ -130,9 +131,8 @@ export function AppHeader({
   }).filter((item) => item.url);
 
   async function handleLogout() {
-    // 1. Clear the shared auth cookie across the apex domain.
-    document.cookie =
-      'spookydecs_auth=; domain=.spookydecs.com; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT; secure; samesite=lax';
+    // 1. Clear the shared auth cookie (name and domain come from config).
+    document.cookie = buildClearAuthCookie(authCookieSettings(config));
     // 2. Resolve the auth endpoint (config wins, prop is the fallback).
     const target = (config.AUTH_URL as string | undefined) ?? logoutUrl ?? '/logout';
     // 3. Redirect back to login with a return path.
