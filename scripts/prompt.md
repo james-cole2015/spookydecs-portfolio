@@ -8,7 +8,7 @@ Infrastructure (unchanged across all subs):
 
 API GW REST API: miinu7boec | Authorizer ID: ulqk4z
 Cognito pool: us-east-2_LuTUl7FeC
-Auth page: auth.spookydecs.com (calls dev stage; dev-test / DevTest123! is the dev credential)
+Auth page: auth.spookydecs.com (calls dev stage)
 Auth helpers reference: subs/ideas/js/utils/ideas-api.js (top of file)
 Script pattern reference: scripts/auth/attach_inspector_auth.py
 This sub: <SUB>
